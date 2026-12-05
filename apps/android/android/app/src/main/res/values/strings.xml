@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Kept</string>
-    <string name="title_activity_main">Kept</string>
-    <string name="package_name">de.techkev.kept</string>
-    <string name="custom_url_scheme">kept</string>
+    <string name="app_name" translatable="false">Kept</string>
+    <string name="title_activity_main" translatable="false">Kept</string>
+    <string name="package_name" translatable="false">de.techkev.kept</string>
+    <string name="custom_url_scheme" translatable="false">kept</string>
 
     <string name="action_cancel">Cancel</string>
     <string name="action_next">Next</string>

@@ -23,6 +23,8 @@ android {
         versionCode keptVersionCode
         versionName "${keptVersion}-tk"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // Das lokale Sprachmodell läuft nur auf 64-Bit-ARM-Geräten.
+        ndk { abiFilters "arm64-v8a" }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -91,6 +93,9 @@ dependencies {
     implementation "androidx.work:work-runtime-ktx:2.12.0"
     implementation "com.google.android.gms:play-services-location:21.4.0"
     implementation "com.caverock:androidsvg-aar:1.4"
+    // Smart Capture: Gemini Nano (ML Kit GenAI) und lokales Gemma-Modell (MediaPipe)
+    implementation "com.google.mlkit:genai-prompt:1.0.0-beta5"
+    implementation "com.google.mediapipe:tasks-genai:0.10.35"
 
     implementation platform("androidx.compose:compose-bom:2026.06.01")
     implementation "androidx.activity:activity-compose:1.13.0"

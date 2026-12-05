@@ -108,6 +108,8 @@ private fun SignInFlow(onCancel: () -> Unit, onSignedIn: (PreparedConnection) ->
     }
 }
 
+// Texte werden nur in Callbacks und Effekten gelesen, nicht während der Komposition.
+@Suppress("LocalContextGetResourceValueCall")
 @Composable
 private fun CredentialsForm(
     url: String,

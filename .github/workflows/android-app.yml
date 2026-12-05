@@ -74,7 +74,7 @@ jobs:
           KEPT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEPT_KEYSTORE_PASSWORD }}
           KEPT_KEY_ALIAS: ${{ secrets.ANDROID_KEPT_KEY_ALIAS }}
           KEPT_KEY_PASSWORD: ${{ secrets.ANDROID_KEPT_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
 
       - name: APK benennen
         id: apk

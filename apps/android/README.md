@@ -21,11 +21,25 @@ Plugin-Schnittstellen, die das Frontend von der offiziellen Kept-App erwartet
 | Teilen | Text, Links, Bilder und Dateien aus anderen Apps werden zur Notiz, auch offline |
 | Widgets | Listen-Widget (zuletzt, angepinnt, Label, Binder) mit Abhaken und Schnellerfassung inkl. Foto; Einzelnotiz-Widget |
 | Gateways | eigene HTTP-Header (z. B. Cloudflare Access) und Client-Zertifikate (mTLS) |
+| Smart Capture | Diktat (Spracherkennung auf dem Gerät), Planung per Gemini Nano, lokalem Gemma-Modell oder Regeln (Deutsch und Englisch) |
 | Sonstiges | Downloads in „Downloads“, Teilen von Dateien, Sprache der nativen Teile folgt dem Frontend, Navigationsleiste in Notizfarbe |
 
-Smart Capture (Spracheingabe, Gemini Nano, lokales Gemma-Modell) folgt als
-nächster Schritt. Kept Cloud (gehostete Instanz per Play-Abo) ist bewusst nicht
-enthalten.
+Kept Cloud (gehostete Instanz per Play-Abo) ist bewusst nicht enthalten.
+
+### Smart Capture
+
+Das Frontend zeigt Smart Capture, sobald das lokale Modell installiert ist
+(Gemma 3 1B, ca. 555 MB, Download aus der App). Ein Satz wird so zum Plan:
+
+1. **Gemini Nano** (ML Kit GenAI), wenn das Gerät es hat (z. B. Pixel 9+),
+2. sonst das **lokale Gemma-Modell** (MediaPipe LLM Inference),
+3. sonst der **Regel-Planer**.
+
+Die Modelle erkennen nur die Absicht. Zeitangaben („morgen um 9“, „nächsten
+Freitag abends“, „jeden Montag“), Orte („wenn ich beim Bäcker bin“) und
+Zielnotizen („zur Einkaufsliste“) löst danach immer derselbe Code auf
+(`ai/DateParser.kt`, `ai/PlanBuilder.kt`). Das Frontend prüft und führt den Plan
+aus.
 
 ## Aufbau
 
@@ -54,6 +68,7 @@ Kotlin-Pakete unter `de.techkev.kept`:
 | `share` | Annahme aus dem Teilen-Menü |
 | `widget` | beide Widgets, Einrichtung, Kamera-Schnellerfassung |
 | `network` | Gateway-Header, Client-Zertifikate, HTTP-Bridge, WebViewClient |
+| `ai` | Smart Capture: Diktat, Datums-Parser, Regel- und Modell-Planer, Modellverwaltung |
 
 ## Bauen
 
@@ -95,3 +110,5 @@ Nummer des Workflow-Laufs.
 - Genaue Wecker ohne Rückfrage (`USE_EXACT_ALARM`), weil die App nicht über
   Google Play verteilt wird.
 - Beim Teilen eines Links landet zusätzlich der Seitentitel in der Notiz.
+- Smart Capture versteht Zeit- und Ortsangaben auch auf Deutsch.
+- Die APK enthält nur arm64-Bibliotheken (alle aktuellen Android-Handys).

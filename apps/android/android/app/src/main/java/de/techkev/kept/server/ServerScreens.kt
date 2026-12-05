@@ -114,6 +114,8 @@ fun SetupActions(
  * Eingabe und Prüfung der Serveradresse. Fragt bei HTTP und bei einem Server
  * ohne Konten nach und meldet die geprüfte Basis-URL über [onVerified].
  */
+// Texte werden nur in Callbacks gelesen, nicht während der Komposition.
+@Suppress("LocalContextGetResourceValueCall")
 @Composable
 fun ServerUrlForm(
     initialUrl: String,

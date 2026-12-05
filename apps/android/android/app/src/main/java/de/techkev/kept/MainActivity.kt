@@ -14,7 +14,9 @@ import de.techkev.kept.plugins.KeptConnectionHeadersPlugin
 import de.techkev.kept.plugins.KeptDownloadsPlugin
 import de.techkev.kept.plugins.KeptGeofencePlugin
 import de.techkev.kept.plugins.KeptLanguagePlugin
+import de.techkev.kept.plugins.KeptModelManagerPlugin
 import de.techkev.kept.plugins.KeptShareIntentsPlugin
+import de.techkev.kept.plugins.KeptSmartCapturePlugin
 import de.techkev.kept.plugins.KeptSystemUiPlugin
 import de.techkev.kept.plugins.KeptTimeRemindersPlugin
 import de.techkev.kept.plugins.KeptWebBridgePlugin
@@ -82,6 +84,8 @@ class MainActivity : BridgeActivity() {
         registerPlugin(KeptShareIntentsPlugin::class.java)
         registerPlugin(KeptWidgetIntentsPlugin::class.java)
         registerPlugin(KeptConnectionHeadersPlugin::class.java)
+        registerPlugin(KeptSmartCapturePlugin::class.java)
+        registerPlugin(KeptModelManagerPlugin::class.java)
 
         drawEdgeToEdge()
         // Nach einer Neuerstellung (z. B. Drehen) wurde der Intent schon verarbeitet.

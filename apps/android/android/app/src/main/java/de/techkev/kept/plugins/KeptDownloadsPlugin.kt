@@ -64,6 +64,7 @@ class KeptDownloadsPlugin : Plugin() {
         jsObjectOf("success" to true, "uri" to uri.toString())
     }
 
+    @androidx.annotation.RequiresApi(29)
     private fun saveViaMediaStore(filename: String, mimeType: String, bytes: ByteArray): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
