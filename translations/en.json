@@ -287,6 +287,7 @@
     "input.place": "Place",
     "input.place_not_found_try_a_different_search_or_choose_on_the_map": "Place not found. Try a different search or choose on the map.",
     "input.place_search_could_not_complete_try_again_or_choose_a_spot_on_the": "Place search could not complete. Try again or choose a spot on the map.",
+    "input.quick_add_saved": "Saved",
     "input.redo": "Redo",
     "input.relock_note": "Relock note",
     "input.reminder_couldn_t_be_saved": "Reminder couldn't be saved",
@@ -1713,7 +1714,9 @@
     "widgets.gallery_list_name": "Kept notes",
     "widgets.gallery_note_description": "Shows one note's full content on your Home Screen.",
     "widgets.gallery_note_name": "Kept note",
+    "widgets.hide_ticked_items": "Hide ticked items",
     "widgets.label_type": "Label",
+    "widgets.one_line_per_item": "One line per item",
     "widgets.show": "Show",
     "widgets.show_create_buttons": "Show quick-create buttons",
     "widgets.sort": "Sort"

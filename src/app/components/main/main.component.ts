@@ -20,6 +20,7 @@ import { OfflineSyncService } from 'src/app/services/offline-sync.service';
 import { OfflineSmartCaptureService } from 'src/app/services/offline-smart-capture.service';
 import { UserPreferencesService } from 'src/app/services/user-preferences.service';
 import { ensureTimepickerWheelPlugin } from 'src/app/utils/timepicker-wheel';
+import { QuickAddService, quickAddBodyHtml } from 'src/app/services/quick-add.service';
 
 interface SmartCaptureEstimateAction {
   type: string;
@@ -202,7 +203,8 @@ export class MainComponent implements OnInit, AfterViewInit, OnDestroy {
     public offlineSync: OfflineSyncService,
     private preferences: UserPreferencesService,
     private deviceMove: DeviceServerMoveService,
-    private router: Router
+    private router: Router,
+    private quickAdd: QuickAddService
   ) {}
 
   openMobileComposer() {
@@ -354,6 +356,23 @@ export class MainComponent implements OnInit, AfterViewInit, OnDestroy {
         this.sidenavTopObserver.observe(document.body);
       }
       this.scheduleSidenavTop();
+    });
+    void this.openQuickAdd();
+  }
+
+  // A quick add link (/new#…) that waited for sign-in: open its note.
+  private async openQuickAdd() {
+    await this.auth.workspace.ready;
+    if (this.destroyed || (!this.auth.isLocal && !this.auth.currentUser)) return;
+    const quickAdd = this.quickAdd.take();
+    if (!quickAdd) return;
+    // Just a page: save the link alone, so the note shows as its large preview
+    // card, which has the page's title. Selected text keeps the title above it.
+    const linkOnly = !!quickAdd.url && !quickAdd.text && this.preferences.value.richLinkPreviews;
+    this.Shared.widgetCreateRequested.next({
+      requestId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      type: 'plain', title: linkOnly ? '' : quickAdd.title, bodyHtml: quickAddBodyHtml(quickAdd),
+      quickAdd: { closeWhenSaved: quickAdd.close, labels: quickAdd.labels, color: quickAdd.color, pattern: quickAdd.pattern }
     });
   }
 

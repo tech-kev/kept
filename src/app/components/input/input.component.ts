@@ -20,6 +20,7 @@ import { LabelI } from 'src/app/interfaces/labels';
 import { AuthService } from 'src/app/services/auth.service';
 import { ShareUserI } from 'src/app/interfaces/users';
 import { LinkPreviewData, NotesService } from 'src/app/services/notes.service';
+import { LabelsService } from 'src/app/services/labels.service';
 import { PushNotificationService } from 'src/app/services/push-notification.service';
 import { ReminderService } from 'src/app/services/reminder.service';
 import { ReminderRepeatRule, ReminderRepeatType } from 'src/app/interfaces/reminder';
@@ -70,7 +71,7 @@ export class InputComponent implements OnInit {
     return isNativePhonePlatform();
   }
 
-  constructor(private cd: ChangeDetectorRef, public Shared: SharedService, public auth: AuthService, private notesService: NotesService, private push: PushNotificationService, private reminderService: ReminderService, public keptPlugins: KeptPluginsService, private savedPlacesService: LocationSavedPlacesService, private zone: NgZone, private router: Router, public noteLock: NoteLockService, public preferences: UserPreferencesService, private hostElement: ElementRef<HTMLElement>, private codeHighlight: CodeHighlightService, private encryptedFiles: EncryptedFilesService) { }
+  constructor(private cd: ChangeDetectorRef, public Shared: SharedService, public auth: AuthService, private notesService: NotesService, private push: PushNotificationService, private reminderService: ReminderService, public keptPlugins: KeptPluginsService, private savedPlacesService: LocationSavedPlacesService, private zone: NgZone, private router: Router, public noteLock: NoteLockService, public preferences: UserPreferencesService, private hostElement: ElementRef<HTMLElement>, private codeHighlight: CodeHighlightService, private encryptedFiles: EncryptedFilesService, private labelsService: LabelsService) { }
 
   @ViewChild("main") main!: ElementRef<HTMLDivElement>
   //? Placeholder  ----------------------------------------------------
@@ -430,6 +431,7 @@ export class InputComponent implements OnInit {
       if (request.type === 'checklist') this.startMobileChecklist()
       else if (request.type === 'drawing') this.startMobileDrawing()
       else requestAnimationFrame(() => this.noteBody?.nativeElement.focus())
+      if (request.type === 'plain' && request.quickAdd) this.fillQuickAdd(request)
 
       this.cd.detectChanges()
       await new Promise<void>(resolve => {
@@ -448,6 +450,63 @@ export class InputComponent implements OnInit {
       if (openedInRequestedMode) this.Shared.widgetComposerOpened.next(request)
     } catch (error) {
       console.warn('Could not open widget quick-create composer', error)
+    }
+  }
+
+  // A note filled in from a quick add link, saved as soon as it opens.
+  private fillQuickAdd({ title = '', bodyHtml = '', quickAdd }: WidgetCreateRequest) {
+    this.noteTitle.nativeElement.textContent = title
+    this.setEditorBodyHtml(bodyHtml)
+    this.hydrateEditorLinkPreviews()
+    this.updateInputLength({ title: this.noteTitle.nativeElement.innerHTML.length, body: this.noteBody?.nativeElement.innerHTML.length || 0 })
+    const colour = quickAdd?.color ? (bgColors as Record<string, string>)[quickAdd.color] : ''
+    if (colour) {
+      this.noteMain.nativeElement.style.backgroundColor = colour
+      this.noteMain.nativeElement.style.borderColor = colour
+      this.updateTextColor(colour)
+    }
+    const pattern = validNotePattern(quickAdd?.pattern)
+    if (pattern) {
+      this.pattern = pattern
+      this.applyBackgroundImage('')
+    }
+    void this.saveQuickAdd(!!quickAdd?.closeWhenSaved, quickAdd?.labels || [])
+  }
+
+  // Say it's saved as soon as it's saved in this browser. A window opened just
+  // for it (by the browser extension) then closes once the note has also
+  // reached the server, which can take longer when Kept first syncs on opening,
+  // unless the user moves the mouse in it or types: then it stays open for them
+  // to add to the note.
+  quickAddSaved = false
+
+  private async saveQuickAdd(closeWindow: boolean, labels: string[]) {
+    const generation = this.editorGeneration
+    let stay = false
+    const keepOpen = (event: Event) => {
+      // Ignore the mouse move browsers send when the window opens under the pointer.
+      if (!(event instanceof MouseEvent && event.type === 'pointermove' && !event.movementX && !event.movementY)) stay = true
+    }
+    const events = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart']
+    if (closeWindow) for (const type of events) window.addEventListener(type, keepOpen, { capture: true, passive: true })
+    try {
+      if (labels.length && !this.inheritsSharedOrganization('labels')) {
+        for (const name of labels) await this.addQuickAddLabel(name)
+        if (this.destroyed || generation !== this.editorGeneration) return
+      }
+      const saved = await this.saveNote(false)
+      const syncId = this.newNoteSyncId
+      if (saved === false || !syncId || this.destroyed || generation !== this.editorGeneration) return
+      const sent = this.notesService.waitUntilSent(syncId, 30000)
+      this.quickAddSaved = true
+      this.cd.detectChanges()
+      await new Promise(resolve => setTimeout(resolve, 1950))
+      if (this.destroyed) return
+      this.quickAddSaved = false
+      this.cd.detectChanges()
+      if (closeWindow && await sent && !stay && !this.destroyed && generation === this.editorGeneration) window.close()
+    } finally {
+      for (const type of events) window.removeEventListener(type, keepOpen, { capture: true })
     }
   }
 
@@ -4852,32 +4911,47 @@ export class InputComponent implements OnInit {
     if (this.inheritsSharedOrganization('labels')) return
     const name = input.value.trim()
     if (!name) return
+    const error = await this.addLabelByName(name)
+    if (!error) input.value = ''
+    this.labelMenuError = error
+  }
 
+  // A label named in a quick add link: matched to the user's labels by the
+  // server, as this browser may not have loaded them yet. A label that can't
+  // be added is left off; the note is saved anyway.
+  private async addQuickAddLabel(name: string) {
+    try {
+      const label = await this.labelsService.findOrCreate(name)
+      const key = label.name.toLowerCase()
+      this.labels = [{ ...label, added: true }, ...this.labels.filter(item => item.id !== label.id && item.name.toLowerCase() !== key)]
+      this.labelsDirty = true
+    } catch (error) {
+      console.warn('Could not add a label to the quick add note', error)
+    }
+  }
+
+  // Adds a label to this note by name, creating it if there's none. Returns an
+  // error message, or '' once it's added.
+  private async addLabelByName(name: string): Promise<string> {
     const existing = this.labels.find(label => label.name.toLowerCase() === name.toLowerCase())
     if (existing) {
       existing.added = true
       this.labelsDirty = true
-      input.value = ''
-      this.labelMenuError = ''
-      return
+      return ''
     }
-
     try {
       const id = await this.Shared.label.db.add({ name })
       this.labels = [{ id, name, added: true }, ...this.labels]
       this.labelsDirty = true
-      input.value = ''
-      this.labelMenuError = ''
+      return ''
     } catch (error: any) {
       const matchingLabel = this.Shared.label.list.find(label => label.name.toLowerCase() === name.toLowerCase())
       if (matchingLabel) {
         this.labels = [{ ...matchingLabel, added: true }, ...this.labels]
         this.labelsDirty = true
-        input.value = ''
-        this.labelMenuError = ''
-        return
+        return ''
       }
-      this.labelMenuError = error?.status === 409 ? (uiText('labels.label_already_exists')) : (uiText('labels.could_not_create_label'))
+      return error?.status === 409 ? (uiText('labels.label_already_exists')) : (uiText('labels.could_not_create_label'))
     }
   }
 
@@ -5158,6 +5232,20 @@ export class InputComponent implements OnInit {
     return noteAppearance(this.noteMain?.nativeElement.style.backgroundColor, document.body.classList.contains('light-theme'), this.hasBackgroundImage).highlight
   }
 
+  // The phone editor's top bar stays put while the note scrolls under it.
+  // Shift the pattern it inherits so it lines up with the pattern scrolling
+  // beneath, and the note reads as one surface.
+  private topBarPatternObserver?: ResizeObserver
+  private alignTopBarPattern = () => {
+    const bar = this.noteMain?.nativeElement.querySelector<HTMLElement>(':scope > .note-container > .mobile-top-bar')
+    const container = bar?.parentElement
+    if (!bar || !container || !bar.offsetHeight) return
+    const barBox = bar.getBoundingClientRect()
+    const box = container.getBoundingClientRect()
+    bar.style.setProperty('--top-bar-pattern-x', `${box.left - barBox.left}px`)
+    bar.style.setProperty('--top-bar-pattern-y', `${box.top - barBox.top}px`)
+  }
+
   editorBackgroundImage() {
     return notePatternImage(this.pattern, this.noteMain?.nativeElement.style.backgroundColor, document.body.classList.contains('light-theme')) || this.illustrationBackground
   }
@@ -5230,6 +5318,11 @@ export class InputComponent implements OnInit {
     document.addEventListener('selectionchange', this.textSelectionChangeHandler)
     window.addEventListener('resize', this.textSelectionRepositionHandler)
     document.addEventListener('scroll', this.textSelectionRepositionHandler, true)
+    this.zone.runOutsideAngular(() => {
+      this.noteMain.nativeElement.addEventListener('scroll', this.alignTopBarPattern, { passive: true })
+      this.topBarPatternObserver = new ResizeObserver(this.alignTopBarPattern)
+      this.topBarPatternObserver.observe(this.noteMain.nativeElement)
+    })
     this.mobileComposerSubscription = this.Shared.openMobileComposer.subscribe(open => {
       if (open) this.openMobileComposer()
     })
@@ -5250,7 +5343,7 @@ export class InputComponent implements OnInit {
       this.notesListSubscription = this.notesService.notesList$.subscribe(notes => {
         if (!notes) return;
         const updatedNote = notes.find(n => n.id === this.noteToEdit.id);
-        if (updatedNote && updatedNote.lastEditorUserId !== this.auth.currentUser?.id) {
+        if (updatedNote && !this.notesService.isOwnSave(updatedNote)) {
           // Never apply an encrypted note's empty stored body over the
           // decrypted text being edited; decrypt the update first.
           if (this.noteLock.isEncrypted(updatedNote) || this.noteLock.isEncrypted(this.noteToEdit)) void this.applyEncryptedExternalUpdate(updatedNote);
@@ -5424,6 +5517,8 @@ export class InputComponent implements OnInit {
     document.removeEventListener('selectionchange', this.textSelectionChangeHandler);
     window.removeEventListener('resize', this.textSelectionRepositionHandler);
     document.removeEventListener('scroll', this.textSelectionRepositionHandler, true);
+    this.noteMain?.nativeElement.removeEventListener('scroll', this.alignTopBarPattern);
+    this.topBarPatternObserver?.disconnect();
     if (this.textSelectionFrame) cancelAnimationFrame(this.textSelectionFrame);
     this.unbindKeyboardOffset();
     this.unbindAndroidBackgroundLocationResume();

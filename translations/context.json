@@ -1000,6 +1000,9 @@
     "input.place_search_could_not_complete_try_again_or_choose_a_spot_on_the": [
       "src/app/components/input/input.component.ts"
     ],
+    "input.quick_add_saved": [
+      "src/app/components/quick-add-saved/quick-add-saved.component.html"
+    ],
     "input.redo": [
       "src/app/components/input/input.component.html"
     ],
@@ -5794,6 +5797,10 @@
     "widgets.gallery_note_name": [
       "KeptWidgets/KeptSingleNoteWidget.swift:112"
     ],
+    "widgets.hide_ticked_items": [
+      "KeptWidgets/WidgetConfiguration.swift:67",
+      "KeptWidgets/WidgetConfiguration.swift:145"
+    ],
     "widgets.label_type": [
       "KeptWidgets/WidgetConfiguration.swift:30"
     ],
@@ -5829,6 +5836,10 @@
     ],
     "widgets.note_unavailable": [
       "KeptWidgets/KeptSingleNoteWidget.swift:51"
+    ],
+    "widgets.one_line_per_item": [
+      "KeptWidgets/WidgetConfiguration.swift:66",
+      "KeptWidgets/WidgetConfiguration.swift:144"
     ],
     "widgets.pinned_first": [
       "KeptWidgets/WidgetConfiguration.swift:23"
