@@ -108,4 +108,21 @@
     <string name="widget_single_config_search">Search notes</string>
     <string name="widget_single_config_no_notes">No notes available yet. Open Kept first.</string>
     <string name="widget_single_config_no_match">No matching notes</string>
+    <!-- Verbindungsoptionen -->
+    <string name="connection_advanced">Advanced: gateway headers and client certificate</string>
+    <string name="connection_headers_intro">Only needed if a proxy or access gateway in front of your server requires its own credentials, for example a Cloudflare Access service token. These headers do not replace signing in to Kept.</string>
+    <string name="connection_add_header">Add header</string>
+    <string name="connection_remove_header">Remove header</string>
+    <string name="connection_header_name">Header name</string>
+    <string name="connection_header_value">Value (tap to show)</string>
+    <string name="connection_certificate">Client certificate (mTLS)</string>
+    <string name="connection_certificate_none">None</string>
+    <string name="connection_certificate_choose">Choose</string>
+    <string name="connection_certificate_remove">Remove certificate</string>
+    <string name="connection_problem_empty_name">Enter a header name.</string>
+    <string name="connection_problem_empty_value">Enter a value without line breaks.</string>
+    <string name="connection_problem_invalid_name">Header names may only contain letters, digits and - _ . characters.</string>
+    <string name="connection_problem_blocked">%1$s is managed by Kept and cannot be set here.</string>
+    <string name="connection_problem_duplicate">%1$s is used more than once.</string>
+    <string name="connection_problem_too_many">At most %1$d headers are possible.</string>
 </resources>

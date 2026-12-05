@@ -80,7 +80,7 @@ class ServerSignInActivity : ComponentActivity() {
 
 private sealed interface Step {
     data object Address : Step
-    data class Credentials(val url: String, val oidc: ServerAuth.OidcConfig) : Step
+    data class Credentials(val url: String, val oidc: ServerAuth.OidcConfig, val options: ConnectionOptionsState) : Step
 }
 
 @Composable
@@ -99,11 +99,11 @@ private fun SignInFlow(onCancel: () -> Unit, onSignedIn: (PreparedConnection) ->
                 initialUrl = ServerSettings.serverUrl(context) ?: "",
                 primaryLabel = stringResource(R.string.action_next),
                 onCancel = onCancel,
-                onVerified = { url ->
-                    scope.launch { step = Step.Credentials(url, ServerAuth.oidcConfig(context, url)) }
+                onVerified = { url, options ->
+                    scope.launch { step = Step.Credentials(url, ServerAuth.oidcConfig(context, url), options) }
                 }
             )
-            is Step.Credentials -> CredentialsForm(current.url, current.oidc, onCancel, onSignedIn)
+            is Step.Credentials -> CredentialsForm(current.url, current.oidc, current.options, onCancel, onSignedIn)
         }
     }
 }
@@ -112,6 +112,7 @@ private fun SignInFlow(onCancel: () -> Unit, onSignedIn: (PreparedConnection) ->
 private fun CredentialsForm(
     url: String,
     oidc: ServerAuth.OidcConfig,
+    options: ConnectionOptionsState,
     onCancel: () -> Unit,
     onSignedIn: (PreparedConnection) -> Unit
 ) {
@@ -128,9 +129,13 @@ private fun CredentialsForm(
     fun finish(outcome: ServerAuth.Outcome) {
         busy = false
         when (outcome) {
-            is ServerAuth.Outcome.Success -> onSignedIn(
-                PreparedConnection.create(url, outcome.token, outcome.user, ConnectionHeaders.enabledHeaderMap(context, url))
-            )
+            is ServerAuth.Outcome.Success -> {
+                // Zertifikat sofort merken; die Header übernimmt activateServer mit der Sitzung.
+                ConnectionHeaders.origin(url)?.let {
+                    de.techkev.kept.network.ClientCertificates.save(context, it, options.certificateAlias)
+                }
+                onSignedIn(PreparedConnection.create(url, outcome.token, outcome.user, options.enabledHeaderMap()))
+            }
             ServerAuth.Outcome.TwoFactorRequired -> {
                 needsTotp = true
                 error = if (totp.isNotBlank()) context.getString(R.string.signin_totp_invalid) else null

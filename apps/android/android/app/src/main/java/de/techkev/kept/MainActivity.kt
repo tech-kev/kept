@@ -8,7 +8,9 @@ import android.webkit.WebView
 import androidx.core.view.WindowCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
+import de.techkev.kept.network.KeptWebViewClient
 import de.techkev.kept.notifications.KeptNotifications
+import de.techkev.kept.plugins.KeptConnectionHeadersPlugin
 import de.techkev.kept.plugins.KeptDownloadsPlugin
 import de.techkev.kept.plugins.KeptGeofencePlugin
 import de.techkev.kept.plugins.KeptLanguagePlugin
@@ -79,6 +81,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(KeptTimeRemindersPlugin::class.java)
         registerPlugin(KeptShareIntentsPlugin::class.java)
         registerPlugin(KeptWidgetIntentsPlugin::class.java)
+        registerPlugin(KeptConnectionHeadersPlugin::class.java)
 
         drawEdgeToEdge()
         // Nach einer Neuerstellung (z. B. Drehen) wurde der Intent schon verarbeitet.
@@ -88,6 +91,7 @@ class MainActivity : BridgeActivity() {
         ServerSettings.applyCookie(ServerSettings.serverUrl(this))
         super.onCreate(savedInstanceState)
 
+        bridge?.let { it.webViewClient = KeptWebViewClient(it) }
         bridge?.webView?.let { webView ->
             WebBootstrap.attach(webView)
             webView.isVerticalScrollBarEnabled = false

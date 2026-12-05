@@ -42,7 +42,12 @@ inject(/<meta name="viewport" content="([^"]*)"/, (match, content) =>
     : `<meta name="viewport" content="${content}, viewport-fit=cover"`, 'viewport-fit');
 
 // Bootstrap vor allen anderen Skripten, damit KEPT_API_URL beim Laden von Angular steht.
-inject(/<head>/, '<head>\n  <script src="kept-android-bootstrap.js"></script>', 'Bootstrap');
+// Die HTTP-Bridge muss fetch/XMLHttpRequest ersetzen, bevor Angular sie benutzt.
+inject(
+  /<head>/,
+  '<head>\n  <script src="kept-android-bootstrap.js"></script>\n  <script src="kept-http-bridge.js"></script>',
+  'Bootstrap'
+);
 
 // Android-CSS nach den Angular-Styles, damit es bei gleicher Spezifität gewinnt.
 const styleLinks = [...html.matchAll(/<link rel="stylesheet" href="styles[^"]*\.css"[^>]*>/g)];

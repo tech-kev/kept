@@ -44,6 +44,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.techkev.kept.R
+import de.techkev.kept.network.ConnectionHeaders
+import de.techkev.kept.network.NativeHttp
 import kotlinx.coroutines.launch
 
 /** Rahmen der nativen Einrichtungsbildschirme: zentrierte Karte mit Symbol und Titel. */
@@ -117,12 +119,12 @@ fun ServerUrlForm(
     initialUrl: String,
     primaryLabel: String,
     onCancel: () -> Unit,
-    onVerified: (url: String) -> Unit,
-    extraContent: @Composable ColumnScope.(url: String?) -> Unit = {}
+    onVerified: (url: String, options: ConnectionOptionsState) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf(initialUrl) }
+    val options = remember { ConnectionOptionsState.load(context, initialUrl.ifBlank { null }) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmCleartext by remember { mutableStateOf<String?>(null) }
@@ -131,11 +133,14 @@ fun ServerUrlForm(
     fun verify(url: String) {
         busy = true
         error = null
+        NativeHttp.draft = ConnectionHeaders.origin(url)?.let {
+            NativeHttp.Draft(it, options.enabledHeaderMap(), options.certificateAlias)
+        }
         scope.launch {
             val result = ServerCheck.check(context, url)
             busy = false
             if (result is ServerCheck.Result.Ok) {
-                if (result.hasUsers) onVerified(url) else confirmEmptyServer = url
+                if (result.hasUsers) onVerified(url, options) else confirmEmptyServer = url
             } else {
                 error = checkMessage(context, result)
             }
@@ -146,6 +151,7 @@ fun ServerUrlForm(
         val url = ServerSettings.normalize(input)
         when {
             url == null -> error = context.getString(R.string.server_error_invalid_url)
+            options.problems.isNotEmpty() -> options.expanded = true
             ServerSettings.isCleartext(url) -> confirmCleartext = url
             else -> verify(url)
         }
@@ -165,7 +171,7 @@ fun ServerUrlForm(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { if (!busy) submit() })
         )
-        extraContent(ServerSettings.normalize(input))
+        ConnectionOptionsSection(options, ServerSettings.normalize(input), enabled = !busy)
         SetupActions(primaryLabel, busy, input.isNotBlank(), ::submit, onCancel)
     }
 
@@ -191,7 +197,7 @@ fun ServerUrlForm(
             title = { Text(stringResource(R.string.server_empty_title)) },
             text = { Text(stringResource(R.string.server_empty_text)) },
             confirmButton = {
-                TextButton(onClick = { confirmEmptyServer = null; onVerified(url) }) { Text(primaryLabel) }
+                TextButton(onClick = { confirmEmptyServer = null; onVerified(url, options) }) { Text(primaryLabel) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmEmptyServer = null }) { Text(stringResource(R.string.action_cancel)) }

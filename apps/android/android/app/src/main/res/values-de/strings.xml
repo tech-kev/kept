@@ -103,4 +103,21 @@
     <string name="widget_single_config_search">Notizen durchsuchen</string>
     <string name="widget_single_config_no_notes">Noch keine Notizen verfügbar. Öffne zuerst Kept.</string>
     <string name="widget_single_config_no_match">Keine passenden Notizen</string>
+    <!-- Verbindungsoptionen -->
+    <string name="connection_advanced">Erweitert: Gateway-Header und Client-Zertifikat</string>
+    <string name="connection_headers_intro">Nur nötig, wenn ein Proxy oder Zugangs-Gateway vor deinem Server eigene Zugangsdaten verlangt, zum Beispiel ein Cloudflare-Access-Service-Token. Diese Header ersetzen nicht die Anmeldung bei Kept.</string>
+    <string name="connection_add_header">Header hinzufügen</string>
+    <string name="connection_remove_header">Header entfernen</string>
+    <string name="connection_header_name">Header-Name</string>
+    <string name="connection_header_value">Wert (antippen zum Anzeigen)</string>
+    <string name="connection_certificate">Client-Zertifikat (mTLS)</string>
+    <string name="connection_certificate_none">Keins</string>
+    <string name="connection_certificate_choose">Auswählen</string>
+    <string name="connection_certificate_remove">Zertifikat entfernen</string>
+    <string name="connection_problem_empty_name">Gib einen Header-Namen ein.</string>
+    <string name="connection_problem_empty_value">Gib einen Wert ohne Zeilenumbruch ein.</string>
+    <string name="connection_problem_invalid_name">Header-Namen dürfen nur Buchstaben, Ziffern und die Zeichen - _ . enthalten.</string>
+    <string name="connection_problem_blocked">%1$s verwaltet Kept selbst, er lässt sich hier nicht setzen.</string>
+    <string name="connection_problem_duplicate">%1$s kommt mehrfach vor.</string>
+    <string name="connection_problem_too_many">Es sind höchstens %1$d Header möglich.</string>
 </resources>

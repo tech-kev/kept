@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.ui.res.stringResource
 import de.techkev.kept.R
 import de.techkev.kept.i18n.KeptLanguage
+import de.techkev.kept.network.NativeHttp
 import de.techkev.kept.ui.KeptTheme
 
 /**
@@ -40,7 +41,9 @@ class ServerSetupActivity : ComponentActivity() {
                         initialUrl = initial,
                         primaryLabel = stringResource(R.string.server_setup_connect),
                         onCancel = ::finish,
-                        onVerified = { url ->
+                        onVerified = { url, options ->
+                            options.persist(this@ServerSetupActivity, url)
+                            NativeHttp.draft = null
                             ServerSettings.save(this@ServerSetupActivity, url)
                             setResult(Activity.RESULT_OK)
                             finish()
