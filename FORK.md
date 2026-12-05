@@ -17,8 +17,11 @@ neuen Dateien, damit Upstream-Merges konfliktfrei bleiben:
 | `.github/workflows/android-app.yml` | baut die signierte APK, Release `android-latest` |
 | `FORK.md` | diese Beschreibung |
 
-Bisher musste keine bestehende Datei angepasst werden. Falls das später nötig
-wird, gehört die Begründung in diesen Abschnitt.
+### Geänderte Upstream-Dateien
+
+| Datei | Änderung | Grund | Entfernen, wenn |
+|---|---|---|---|
+| `src/app/components/input/input.component.ts` (Getter `noteTimestamps`) | `currentNoteId()` wird einmal vor dem `find` ermittelt statt für jedes Listenelement | Bei einer neuen Notiz durchsucht `currentNoteId()` selbst die ganze Notizliste. Der Getter lief dadurch quadratisch (bei ~11.650 Notizen rund 136 Mio. Vergleiche pro Render). Nach dem Takeout-Import blockierte das Anlegen einer Notiz den Browser minutenlang, gemessen 125 s am Stück, mit Fix unter 1 s. Seit Upstream 1.9.6, auch in der Android-App 1.9.9. | Upstream den Getter entsprechend korrigiert hat. Bei einem Merge-Konflikt an dieser Stelle die Upstream-Version nehmen und prüfen, ob `currentNoteId()` noch im Callback steht. |
 
 ## Branch-Modell
 
@@ -152,8 +155,11 @@ Tags in `ghcr.io/tech-kev/kept`:
 ~/scripts/deploy.sh kept https://github.com/tech-kev/kept 20012 KEPT_BASE_URL=https://kept.example.com
 ```
 
-Das Script übergibt dabei `HOST_PORT` und zieht das Image neu. Branch und
-Compose-Pfad behält Portainer aus der Stack-Konfiguration.
+Das Script übergibt dabei `HOST_PORT` und zieht das Image neu. Den
+Compose-Pfad behält Portainer aus der Stack-Konfiguration. Den Branch schickt
+das Script nicht mit, deshalb setzt Portainer ihn beim Redeploy auf leer und
+nimmt den **Default-Branch** des Repos. Das funktioniert nur, solange
+`tech-kev` Default-Branch des Forks bleibt.
 
 **Neuanlage** (nur falls der Stack gelöscht wurde): `deploy.sh` legt neue Stacks
 fest mit `refs/heads/main` und `docker-compose.yml` an. Beides passt nicht zu
