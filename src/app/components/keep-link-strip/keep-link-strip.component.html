@@ -1,0 +1,22 @@
+<div class="ks-row" [class.ks-loading]="loading" role="link" tabindex="0" [attr.title]="preview?.url || url" [attr.aria-label]="('link_preview.open_link' | translate) + ': ' + (preview?.title || linkDomain(url))"
+  (mousedown)="$event.stopPropagation()" (click)="open($event)" (keydown.enter)="open($any($event))">
+  <span class="ks-thumb" aria-hidden="true">
+    @if (!loading && !failed && preview?.image && !imageError && thumbnailUrl) {
+      <img [src]="thumbnailUrl" alt="" (error)="imageError = true">
+    } @else {
+      <svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8ZM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96ZM4.26 14A8.2 8.2 0 0 1 4 12c0-.69.1-1.36.26-2h3.38a16.5 16.5 0 0 0 0 4H4.26Zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.99 7.99 0 0 1 5.08 16Zm2.95-8H5.08a7.99 7.99 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.03 8ZM12 19.96A14.1 14.1 0 0 1 10.09 16h3.82A14.1 14.1 0 0 1 12 19.96ZM14.34 14H9.66a14.7 14.7 0 0 1 0-4h4.68a14.7 14.7 0 0 1 0 4Zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56ZM16.36 14a16.5 16.5 0 0 0 0-4h3.38a8.2 8.2 0 0 1 0 4h-3.38Z"/></svg>
+    }
+  </span>
+  <span class="ks-text">
+    @if (loading) {
+      <span class="ks-title ks-shimmer"></span>
+      <span class="ks-domain ks-shimmer"></span>
+    } @else {
+      <span class="ks-title" dir="auto">{{ preview?.title || linkDomain(url) }}</span>
+      <span class="ks-domain">{{ preview?.domain || linkDomain(url) }}</span>
+    }
+  </span>
+  <span class="ks-open" aria-hidden="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7ZM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7Z"/></svg>
+  </span>
+</div>

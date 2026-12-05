@@ -7,6 +7,7 @@ import { OfflineSyncService } from 'src/app/services/offline-sync.service';
 import { BinderDropService } from 'src/app/services/binder-drop.service';
 import { NativeWorkspaceService } from 'src/app/services/native-workspace.service';
 import { createNoteHtmlContainer, hasJoinedNoteUrls, sanitizeNoteHtml } from '../../utils/note-html';
+import { keepLinkUrls } from '../../utils/keep-link-urls'; // Fork tech-kev (SOF-90)
 import { CheckboxI, NoteAttachmentI, NoteI, NoteImageI } from './../../interfaces/notes';
 import { AfterViewChecked, ChangeDetectorRef, Component, HostListener, NgZone, OnDestroy, OnInit, ViewChild, ElementRef, ViewChildren, QueryList } from '@angular/core';
 import { Capacitor, registerPlugin } from '@capacitor/core';
@@ -480,7 +481,9 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     const body = this.auth.authenticatedImageHtml(rawBody)
     const orderedBody = checklistBodyParts(body, checkBoxes, !!note.isCbox)
       .map(part => part.type === 'text' ? part.html : checklistAnchorHtml(part.id)).join('')
-    const bodyPreview = this.buildBodySegments(orderedBody, richLinkPreviews, note.isCbox, images)
+    /* Fork tech-kev (SOF-90): Links bleiben wie bei Google Keep als Text in der Karte stehen
+       (keine Platzhalter mitten im Text). Ihre Vorschauen zeigt das Template als Streifen am Kartenende. */
+    const bodyPreview = this.buildBodySegments(orderedBody, false, note.isCbox, images)
     const photoCount = bodyPreview.segments.reduce((count, segment) => count + (segment.type === 'images' ? segment.images.length : 0), 0)
     let bodySegments = bodyPreview.segments
     let leadImage: OverviewImage | undefined
@@ -491,13 +494,14 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
       if (firstSegment.images.length === 1) bodySegments.shift()
       else bodySegments[0] = { ...firstSegment, images: firstSegment.images.slice(1) }
     }
-    const urls = bodyPreview.urls
+    const urls = richLinkPreviews ? keepLinkUrls(orderedBody) : bodyPreview.urls
     const visibleUrls = urls.slice(0, 3)
     const totalLinkCount = note.linkPreviews === false ? 0 : Math.max(note.linkCount || 0, urls.length)
     const hiddenLinkCount = Math.max(0, totalLinkCount - visibleUrls.length)
     const plainBody = body.replace(/<[^>]+>/g, ' ')
     const bodyWithoutUrls = plainBody.replace(/https?:\/\/\S+/g, url => hasJoinedNoteUrls(url) ? url : '').replace(/&nbsp;/g, ' ').trim()
-    const linkOnly = !photoCount && !images.length && !note.isCbox && urls.length > 0 && !title.trim() && !bodyWithoutUrls
+    // Fork tech-kev (SOF-90): Reine Link-Notizen zeigen den Link ebenfalls als Text, nie nur die Vorschau.
+    const linkOnly = false && !photoCount && !images.length && !note.isCbox && urls.length > 0 && !title.trim() && !bodyWithoutUrls
     const isLightMode = document.body.classList.contains('light-theme');
     const textColor = noteAppearance(note.bgColor, isLightMode, this.hasRealBgImage(note.bgImage)).text;
 
