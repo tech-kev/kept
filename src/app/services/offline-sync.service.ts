@@ -10,6 +10,7 @@ import { AuthService } from './auth.service';
 import { OfflineStoreService, OutboxEntry } from './offline-store.service';
 import { Workspace, ResourceType, ResourceChange, MutationOutcome, NativeAction } from '../interfaces/workspace';
 import { uiText } from '../i18n/messages';
+import { postWithIdleTimeout, UPLOAD_COPY_MAX_BYTES } from '../utils/upload-request';
 
 export type NoteCacheChange = { noteSyncIds: string[]; positionsOnly?: boolean };
 
@@ -489,7 +490,10 @@ export class OfflineSyncService implements OnDestroy {
   // ("Unable to read form data file"). The iOS app's request bridge then sends
   // the upload empty, which the server rejects (#213). Upload a copy that's
   // already in memory instead. Returns undefined if the file can't be read.
+  // Fork tech-kev (SOF-31): Große Anhänge passen nicht in den Arbeitsspeicher.
+  // Sie gehen direkt aus IndexedDB raus; der WebKit-Fall betrifft nur die iOS-App.
   private async uploadCopy(blob: Blob): Promise<Blob | undefined> {
+    if (blob.size > UPLOAD_COPY_MAX_BYTES) return blob;
     try { return new Blob([await blob.arrayBuffer()], { type: blob.type }); }
     catch { return undefined; }
   }
@@ -585,14 +589,9 @@ export class OfflineSyncService implements OnDestroy {
       formData.append('operationId', entry.operationId);
       formData.append('syncId', entry.syncId);
       try {
-        const attachment = await this.withTimeout(
-          firstValueFrom(this.http.post<NoteAttachmentI>(
-            `${this.apiUrl}/notes/${note.id}/attachments?syncId=${encodeURIComponent(entry.syncId)}`,
-            formData,
-            { headers: this.requestHeaders() }
-          )),
-          this.syncRequestTimeoutMs
-        );
+        const attachment = await postWithIdleTimeout<NoteAttachmentI>(this.http,
+          `${this.apiUrl}/notes/${note.id}/attachments?syncId=${encodeURIComponent(entry.syncId)}`,
+          formData, this.requestHeaders());
         await this.store.putBlob(workspace.partition, `attachment:${entry.syncId}`, blob);
         await this.store.reconcile(workspace,{sent:[entry],results:[{ok:true,operationId:entry.operationId,canonical:attachment as any}]});
         this.cacheChanged$.next();

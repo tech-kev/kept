@@ -69,9 +69,12 @@
           margin-left: -5px;
         }
         
+        // Fork tech-kev: Das Logo passt in die 48px-Zeile und hält wie bei
+        // Google Keep Abstand zur Header-Linie (SOF-51).
         img {
           display: block;
-          margin-top: 3.5px;
+          height: 48px;
+          width: auto;
         }
 
         .rpg-speech {

@@ -615,7 +615,7 @@
     "note_lock.unlock_to_save": "Déverrouillez cette note pour y enregistrer des modifications.",
     "note_lock.update_server_to_encrypt": "Connectez-vous à un serveur Kept à jour avant de chiffrer cette note. Son verrou et son contenu actuels n’ont pas changé.",
     "notes.another_user": "un autre utilisateur",
-    "notes.attachments_must_be_100_mib_or_smaller": "Les pièces jointes doivent faire 100 Mio ou moins.",
+    "notes.attachments_must_be_100_mib_or_smaller": "Les pièces jointes doivent faire 5 Gio ou moins.",
     "notes.connect_to_a_server_to_share_notes": "Connectez-vous à un serveur pour partager des notes.",
     "notes.could_not_archive_this_note_please_try_again": "Impossible d’archiver cette note. Veuillez réessayer.",
     "notes.could_not_move_this_note_to_the_binder_please_try_again": "Impossible de déplacer cette note vers le classeur. Veuillez réessayer.",

@@ -37,7 +37,7 @@
     </button>
   </div>
 
-  <div id="sidebar-binders" class="sidenav-binders" [hidden]="!bindersExpanded || binderCount === 0">
+  <div id="sidebar-binders" class="sidenav-binders" [hidden]="!(bindersExpanded || railMode) || binderCount === 0">
     @for (binder of Shared.binder.list; track binder.name) {
       <div routerLinkActive="active" [routerLinkActiveOptions]="{ paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored' }" class="item is-binder"
         [attr.data-binder-drop]="binder.name"
@@ -78,7 +78,7 @@
     </button>
   </div>
 
-  <div id="sidebar-labels" class="sidenav-labels" [hidden]="!labelsExpanded || Shared.label.list.length === 0">
+  <div id="sidebar-labels" class="sidenav-labels" [hidden]="!(labelsExpanded || railMode) || Shared.label.list.length === 0">
     @for (label of Shared.label.list; track label.name) {
       <div routerLinkActive="active" [routerLinkActiveOptions]="{ paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored' }" class="item is-label"
         (click)="onNavItemClick()"

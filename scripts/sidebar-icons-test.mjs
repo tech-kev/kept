@@ -61,7 +61,9 @@ try {
         assert.ok(await page.locator(theme === 'light' ? '.pic.dark-mode' : '.pic.light-mode').count());
         await page.setViewportSize({ width: 1200, height: 900 });
         await checkIcons(theme);
-        await menu.click();
+        // Fork tech-kev (SOF-40): Beim Wechsel auf die Desktop-Leiste gilt wieder
+        // der gespeicherte Zustand; sie kann also schon eingeklappt sein.
+        if (!(await page.locator('[sideBar].close').count())) await menu.click();
         await page.waitForFunction(() => document.querySelector('[sideBar]').getBoundingClientRect().width === 80);
         await checkIcons(theme);
       }

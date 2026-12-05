@@ -603,7 +603,7 @@
     "note_lock.unlock_to_save": "Unlock this note to save changes to it.",
     "note_lock.update_server_to_encrypt": "Connect to an updated Kept server before encrypting this note. Its current lock and content have not changed.",
     "notes.another_user": "another user",
-    "notes.attachments_must_be_100_mib_or_smaller": "Attachments must be 100 MiB or smaller.",
+    "notes.attachments_must_be_100_mib_or_smaller": "Attachments must be 5 GiB or smaller.",
     "notes.connect_to_a_server_to_share_notes": "Connect to a server to share notes.",
     "notes.could_not_archive_this_note_please_try_again": "Could not archive this note. Please try again.",
     "notes.could_not_move_this_note_to_the_binder_please_try_again": "Could not move this note to the binder. Please try again.",

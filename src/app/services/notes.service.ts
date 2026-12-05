@@ -1,6 +1,7 @@
 import { uiText } from '../i18n/messages';
 import { parseDateSearch } from '../../../shared/note-search-date';
-import { MAX_FILE_BYTES, prepareNoteImage } from '../utils/note-images';
+import { MAX_ATTACHMENT_BYTES, MAX_FILE_BYTES, prepareNoteImage } from '../utils/note-images';
+import { postWithIdleTimeout } from '../utils/upload-request';
 import { applyBinderMembership, applyPersonalOrganization, projectSharedOrganization } from '../utils/shared-note-organization';
 import { attachmentMimeType, viewableAttachmentType } from '../utils/attachments';
 import { NoteLockService } from './note-lock.service';
@@ -856,7 +857,7 @@ export class NotesService {
   }
 
   async uploadAttachment(noteId: number, file: File | Blob, filename?: string) {
-    if (file.size > MAX_FILE_BYTES) throw new Error('Attachments must be 100 MiB or smaller.');
+    if (file.size > MAX_ATTACHMENT_BYTES) throw new Error('Attachments must be 5 GiB or smaller.');
     if (this.offlineSync.writesLocally) {
       const note = await this.offlineStore.getNote(this.offlineSync.partition, noteId);
       if (!note?.syncId) throw new Error('Save the note before adding an attachment.');
@@ -907,14 +908,9 @@ export class NotesService {
     formData.append('file', file, resolvedName);
     formData.append('syncId', syncId);
     try {
-      const attachment = await this.withTimeout(
-        firstValueFrom(this.http.post<NoteAttachmentI>(
-          `${environment.apiUrl}/notes/${noteId}/attachments?syncId=${encodeURIComponent(syncId)}`,
-          formData,
-          { headers: this.auth.authHeaders() }
-        )),
-        this.mediaUploadTimeoutMs
-      );
+      const attachment = await postWithIdleTimeout<NoteAttachmentI>(this.http,
+        `${environment.apiUrl}/notes/${noteId}/attachments?syncId=${encodeURIComponent(syncId)}`,
+        formData, this.auth.authHeaders());
       this.offlineSync.clearConnectionDegraded();
       if (this.offlineSync.partition) await this.offlineStore.putAttachment(this.offlineSync.partition, attachment);
       return attachment;
