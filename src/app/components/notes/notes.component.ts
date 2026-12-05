@@ -776,9 +776,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     const compactNativeGrid = isExpandedNativeFoldable()
       || (Capacitor.isNativePlatform() && !this.nativePhoneLayout
         && containerWidth < compactColumnCount * (240 + gutter))
-    const centerLandscapePhoneGrid = this.nativePhoneLayout
-      && window.matchMedia('(orientation: landscape)').matches
-      && this.Shared.noteViewType.value === 'grid'
+    const gridView = this.Shared.noteViewType.value === 'grid'
     // --
     if (this.Shared.noteViewType.value === 'grid') {
       if (compactNativeGrid && compactGridFits) {
@@ -793,9 +791,9 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
       }
       if (!numberOfColumns) numberOfColumns = Math.floor(containerWidth / (this.noteWidth + gutter))
       if (numberOfColumns < 2 && containerWidth >= 320) numberOfColumns = 2
-      if (centerLandscapePhoneGrid) {
-        masonryWidth = `${numberOfColumns * this.noteWidth + Math.max(0, numberOfColumns - 1) * gutter}px`
-      }
+      // Fork tech-kev: Das Raster wird wie bei Google Keep immer zentriert,
+      // nicht nur im Querformat am Telefon (SOF-51).
+      masonryWidth = `${numberOfColumns * this.noteWidth + Math.max(0, numberOfColumns - 1) * gutter}px`
     }
     else {
       if (this.mainContainer.nativeElement.clientWidth >= 600) this.noteWidth = 600
@@ -812,8 +810,8 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     requestAnimationFrame(() => {
       this.noteEl.toArray().forEach(el => {
         const node = el.nativeElement
-        node.style.width = centerLandscapePhoneGrid ? masonryWidth : ''
-        node.style.marginInline = centerLandscapePhoneGrid ? 'auto' : ''
+        node.style.width = gridView ? masonryWidth : ''
+        node.style.marginInline = gridView ? 'auto' : ''
         brikcs(node)
       })
     })
@@ -824,8 +822,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     }
     //? we align the titles to the masonry width
     this.title.forEach(el => {
-      if (this.Shared.noteViewType.value === 'list') el.nativeElement.style.maxWidth = masonryWidth
-      else el.nativeElement.style.maxWidth = ''
+      el.nativeElement.style.maxWidth = masonryWidth
     })
   }
 

@@ -568,7 +568,7 @@
     "note_lock.re_enter_the_passcode": "Gib den Code erneut ein.",
     "note_lock.those_passcodes_did_not_match": "Die Codes stimmen nicht überein.",
     "notes.another_user": "ein anderer Benutzer",
-    "notes.attachments_must_be_100_mib_or_smaller": "Anhänge dürfen höchstens 100 MiB groß sein.",
+    "notes.attachments_must_be_100_mib_or_smaller": "Anhänge dürfen höchstens 5 GiB groß sein.",
     "notes.connect_to_a_server_to_share_notes": "Stelle eine Verbindung zu einem Server her, um Notizen zu teilen.",
     "notes.could_not_archive_this_note_please_try_again": "Diese Notiz konnte nicht archiviert werden. Bitte versuche es erneut.",
     "notes.could_not_move_this_note_to_the_binder_please_try_again": "Diese Notiz konnte nicht in den Ordner verschoben werden. Bitte versuche es erneut.",

@@ -615,7 +615,7 @@
     "note_lock.unlock_to_save": "יש לפתוח את נעילת הפתק הזה כדי לשמור בו שינויים.",
     "note_lock.update_server_to_encrypt": "יש להתחבר לשרת Kept מעודכן לפני הצפנת הפתק הזה. הנעילה והתוכן הנוכחיים שלו לא השתנו.",
     "notes.another_user": "משתמש אחר",
-    "notes.attachments_must_be_100_mib_or_smaller": "גודל הקבצים המצורפים חייב להיות 100 MiB או פחות.",
+    "notes.attachments_must_be_100_mib_or_smaller": "גודל הקבצים המצורפים חייב להיות 5 GiB או פחות.",
     "notes.connect_to_a_server_to_share_notes": "יש להתחבר לשרת כדי לשתף פתקים.",
     "notes.could_not_archive_this_note_please_try_again": "לא ניתן להעביר את הפתק לארכיון. יש לנסות שוב.",
     "notes.could_not_move_this_note_to_the_binder_please_try_again": "לא ניתן להעביר את הפתק לתיקייה. יש לנסות שוב.",

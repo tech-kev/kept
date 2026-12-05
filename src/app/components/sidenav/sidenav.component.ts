@@ -34,6 +34,12 @@ export class NavComponent implements OnInit, OnDestroy {
     return this.usesDrawerSidebar() && !this.isMobileOpen;
   }
 
+  // Fork tech-kev: Die eingeklappte Desktop-Leiste zeigt wie Google Keep alle
+  // Ordner und Labels als Symbole, unabhängig vom Auf-/Zuklappen der Abschnitte (SOF-41).
+  get railMode() {
+    return this.Shared.sideBarCollapsed.value && !this.usesDrawerSidebar();
+  }
+
   installHelpOpen = false;
 
   bindersExpanded = true;
@@ -443,6 +449,20 @@ export class NavComponent implements OnInit, OnDestroy {
       this.Shared.closeSideBar.subscribe(x => { if (x) this.collapseSideBar() }),
       this.Shared.closeSideBarIfOpen.subscribe(x => { if (x) this.closeSideBarIfOpen() })
     );
+    this.applyStoredSidebarState();
+    this.drawerQuery?.addEventListener('change', this.drawerQueryChanged);
+  }
+
+  // Fork tech-kev (SOF-40): Startet die Seite in einem schmalen Fenster (Tab im
+  // Hintergrund wiederhergestellt, PWA-Fenster, Neuladen nach Server-Neustart),
+  // entscheidet die Breite zunächst auf Drawer. Beim Wechsel auf die
+  // Desktop-Leiste wird deshalb der gespeicherte Zustand erneut angewendet.
+  private readonly drawerQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 599px)') : null;
+  private readonly drawerQueryChanged = () => {
+    if (!this.nativePhoneDrawer) this.applyStoredSidebarState();
+  };
+
+  private applyStoredSidebarState() {
     const sidebar = document.querySelector('[sideBar]');
     if (sidebar) {
       if (this.usesDrawerSidebar()) sidebar.classList.add('close');
@@ -459,6 +479,7 @@ export class NavComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.drawerQuery?.removeEventListener('change', this.drawerQueryChanged);
     ++this.sharingRequest;
     ++this.previewRequest;
     ++this.labelCountsRequest;

@@ -20,6 +20,11 @@ type ThemeAppPlugin = {
   addListener(event: 'resume' | 'appStateChange', callback: (state?: { isActive?: boolean }) => void): Promise<PluginListenerHandle>
 }
 
+// Fork tech-kev: Das Theme gilt pro Gerät (wie bei Google Keep) und wird
+// sofort angewendet. Die Konto-Einstellung wird nur noch im Hintergrund
+// mitgeschrieben, damit neue Geräte damit starten (SOF-50).
+type DeviceTheme = { theme: UserTheme; followSystemTheme: boolean }
+
 // Backup retention policy, mirrored from server/backup-retention.js.
 export type BackupRetentionPolicy =
   | { mode: 'all'; includeManual: boolean }
@@ -77,6 +82,8 @@ export interface OidcLinkStatus {
 })
 export class AuthService implements OnDestroy {
   private readonly sessionKey = 'gk_session';
+  private readonly deviceThemeKey = 'kept_device_theme';
+  private deviceTheme = this.readDeviceTheme();
   private readonly apiUrl = environment.apiUrl;
   readonly usesBrowserSession = !Capacitor.isNativePlatform();
   private readonly systemThemeQuery = typeof window.matchMedia === 'function'
@@ -152,12 +159,14 @@ export class AuthService implements OnDestroy {
   get accessChanges$() { return merge(this.currentUser$, this.workspace.local$).pipe(map(() => this.currentUser)); }
 
   get followsSystemTheme() {
+    if (this.deviceTheme) return this.deviceTheme.followSystemTheme;
     if (this.isLocal) return this.workspace.local?.preferences.followSystemTheme !== false;
     return this.currentUser ? this.currentUser.followSystemTheme === true : true;
   }
 
   get effectiveTheme(): UserTheme {
     if (this.followsSystemTheme) return this.systemThemeQuery?.matches ? 'dark' : 'light';
+    if (this.deviceTheme) return this.deviceTheme.theme;
     return (this.isLocal ? this.workspace.local?.preferences.theme : this.currentUser?.theme) || 'light';
   }
 
@@ -576,14 +585,40 @@ export class AuthService implements OnDestroy {
   }
 
   async updateTheme(theme: UserTheme) {
-    await this.updateAccountPreferences({ theme, followSystemTheme: false });
+    this.setDeviceTheme({ theme, followSystemTheme: false });
+    await this.syncThemeToAccount({ theme, followSystemTheme: false });
   }
 
   async setFollowSystemTheme(enabled: boolean) {
-    await this.updateAccountPreferences({
+    const theme = this.effectiveTheme;
+    this.setDeviceTheme({ theme, followSystemTheme: enabled });
+    await this.syncThemeToAccount({
       followSystemTheme: enabled,
-      ...(!enabled ? { theme: this.effectiveTheme } : {})
+      ...(!enabled ? { theme } : {})
     });
+  }
+
+  // Wartet die Konto-Einstellung (IndexedDB, Server) ab, ohne dass ein Fehler
+  // die schon gespeicherte Geräte-Einstellung zurückdreht.
+  private async syncThemeToAccount(patch: { theme?: UserTheme; followSystemTheme: boolean }) {
+    try { await this.updateAccountPreferences(patch); }
+    catch (error) { console.warn('Could not sync the theme to the account', error); }
+  }
+
+  private setDeviceTheme(value: DeviceTheme) {
+    this.deviceTheme = value;
+    try { localStorage.setItem(this.deviceThemeKey, JSON.stringify(value)); } catch {}
+    this.applyTheme();
+  }
+
+  private readDeviceTheme(): DeviceTheme | null {
+    try {
+      const value = JSON.parse(localStorage.getItem(this.deviceThemeKey) || 'null');
+      if (!value || !['light', 'dark'].includes(value.theme) || typeof value.followSystemTheme !== 'boolean') return null;
+      return { theme: value.theme, followSystemTheme: value.followSystemTheme };
+    } catch {
+      return null;
+    }
   }
 
   async loadAccountPreferences() {

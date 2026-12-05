@@ -1,3 +1,4 @@
 {
-  "maxFileBytes": 104857600
+  "maxFileBytes": 104857600,
+  "maxAttachmentBytes": 5368709120
 }

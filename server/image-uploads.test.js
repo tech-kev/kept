@@ -1,9 +1,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { startFixture } = require('../test-support/session-fixture.cjs');
-const { maxFileBytes } = require('../shared/upload-limits.json');
+const { maxFileBytes, maxAttachmentBytes } = require('../shared/upload-limits.json');
 
-test('photos and attachments accept larger files with a shared 100 MiB cap', async () => {
+// Fork tech-kev (SOF-31): Fotos bleiben bei 100 MiB, Anhänge dürfen bis 5 GiB groß sein.
+test('photos keep a 100 MiB cap while attachments accept up to 5 GiB', async () => {
+  assert.equal(maxAttachmentBytes, 5 * 1024 * 1024 * 1024);
   const fixture = await startFixture();
   try {
     const credentials = { username: 'photo-owner', password: 'photo-upload-test-password' };
@@ -21,8 +23,11 @@ test('photos and attachments accept larger files with a shared 100 MiB cap', asy
     const document = new FormData();document.append('file',new Blob([bytes.subarray(0,26*1024*1024)],{type:'application/pdf'}),'large-document.pdf');
     const attached = await fetch(fixture.origin + `/api/notes/${note.id}/attachments`,{method:'POST',headers,body:document});
     assert.equal(attached.status,201,await attached.clone().text());
-    const tooLarge = new FormData();tooLarge.append('file',new Blob([bytes,new Uint8Array(1)],{type:'application/pdf'}),'too-large.pdf');
-    const rejected = await fetch(fixture.origin + `/api/notes/${note.id}/attachments`,{method:'POST',headers,body:tooLarge});
+    const beyondPhotoCap = new FormData();beyondPhotoCap.append('file',new Blob([bytes,new Uint8Array(1)],{type:'application/pdf'}),'beyond-photo-cap.pdf');
+    const largeAttachment = await fetch(fixture.origin + `/api/notes/${note.id}/attachments`,{method:'POST',headers,body:beyondPhotoCap});
+    assert.equal(largeAttachment.status,201,await largeAttachment.clone().text());
+    const tooLarge = new FormData();tooLarge.append('image',new Blob([bytes,new Uint8Array(1)],{type:'image/jpeg'}),'too-large.jpg');
+    const rejected = await fetch(fixture.origin + '/api/uploads/images',{method:'POST',headers,body:tooLarge});
     assert.equal(rejected.status,400,await rejected.clone().text());
     assert.match((await rejected.json()).error,/too large/);
     const unsafe = new FormData();unsafe.append('image',new Blob(['<svg onload="alert(1)"/>'],{type:'image/svg+xml'}),'unsafe.svg');
