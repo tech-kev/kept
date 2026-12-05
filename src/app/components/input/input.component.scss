@@ -919,6 +919,18 @@
     position: sticky;
     z-index: 3;
   }
+
+  // Fork tech-kev (SOF-85): Ist ein Menü der Leiste offen (z. B. Farben,
+  // z-index 2100), lagen die Hover-Texte der Leiste dahinter. Beim Hovern hebt
+  // sich die Leiste deshalb kurz über die Menüs.
+  .note-main:not(.detail-bg):not(.drawing-note) > .icons-container:has(.pop:hover) {
+    z-index: 2200;
+  }
+}
+
+.note-main.detail-bg > .icons-container:has(.pop:hover) {
+  position: relative;
+  z-index: 2200;
 }
 
 .note-main:hover .delete-image-btn {

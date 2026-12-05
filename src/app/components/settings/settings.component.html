@@ -437,6 +437,32 @@
           </label>
         </div>
 
+        <!-- Fork tech-kev (SOF-88): Dunkles Design und Filter-Button, gelten nur für dieses Gerät. -->
+        <div class="preference-row">
+          <div class="preference-info">
+            <span class="preference-label">{{ 'settings.dark_theme' | translate }}</span>
+            <span class="preference-desc">{{ 'settings.dark_theme_description' | translate }}</span>
+          </div>
+          <label class="toggle-label">
+            <input type="checkbox" [attr.aria-label]="'settings.dark_theme' | translate"
+              [checked]="authService.effectiveTheme === 'dark'" [disabled]="isSavingThemePreference"
+              (change)="toggleDarkTheme($event)">
+            <span class="toggle-text">{{(authService.effectiveTheme === 'dark') ? ('common.enabled' | translate) : ('common.disabled' | translate)}}</span>
+          </label>
+        </div>
+
+        <div class="preference-row">
+          <div class="preference-info">
+            <span class="preference-label">{{ 'settings.show_search_filters' | translate }}</span>
+            <span class="preference-desc">{{ 'settings.show_search_filters_description' | translate }}</span>
+          </div>
+          <label class="toggle-label">
+            <input type="checkbox" [attr.aria-label]="'settings.show_search_filters' | translate"
+              [checked]="forkUi.showSearchFilters" (change)="toggleShowSearchFilters($event)">
+            <span class="toggle-text">{{(forkUi.showSearchFilters) ? ('common.enabled' | translate) : ('common.disabled' | translate)}}</span>
+          </label>
+        </div>
+
         <div class="preference-row">
           <div class="preference-info">
             <span class="preference-label">{{ 'settings.default_note_colour' | translate }}</span>

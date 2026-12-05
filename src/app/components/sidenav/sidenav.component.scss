@@ -152,17 +152,20 @@
       white-space: nowrap;
     }
 
+    // Fork tech-kev (SOF-83): Im dunklen Design wie Google Keep gedecktes
+    // Braun statt hellem Gelb (vorher #feefc3 mit dunklen Symbolen). Das
+    // helle Design behält #feefc3, siehe :host-context(.light-theme).
     &.active {
-      background-color: #feefc3;
-      color: #202124;
+      background-color: #41331c;
+      color: #e8eaed;
 
       .pic {
-        background-color: #3c4043;
+        background-color: #e8eaed;
         opacity: 0.87;
       }
 
       .material-pic {
-        color: #3c4043;
+        color: #e8eaed;
         opacity: 0.87;
       }
     }
@@ -1108,9 +1111,16 @@
 
       &.active {
         background-color: #feefc3;
+        color: #202124;
 
         .pic {
+          background-color: #3c4043;
           opacity: 0.87;
+        }
+
+        // Fork tech-kev (SOF-83): gegen die dunklen Symbole der Dark-Regel absichern.
+        .material-pic {
+          color: #3c4043;
         }
       }
 

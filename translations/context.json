@@ -2800,6 +2800,18 @@
     "settings.default_note_colour_description": [
       "src/app/components/settings/settings.component.html"
     ],
+    "settings.dark_theme": [
+      "src/app/components/settings/settings.component.html"
+    ],
+    "settings.dark_theme_description": [
+      "src/app/components/settings/settings.component.html"
+    ],
+    "settings.show_search_filters": [
+      "src/app/components/settings/settings.component.html"
+    ],
+    "settings.show_search_filters_description": [
+      "src/app/components/settings/settings.component.html"
+    ],
     "settings.default_note_colour_save_failed": [
       "src/app/components/settings/settings.component.ts"
     ],

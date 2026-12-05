@@ -68,6 +68,8 @@
                 </button>
               </form>
             </div>
+            <!-- Fork tech-kev (SOF-83): Filter nur, wenn in den Einstellungen aktiviert. -->
+            @if (forkUi.showSearchFilters) {
             <div #filtersContainer class="filters-toggle">
               <button class="filters-btn" [class.open]="isFiltersOpen" type="button" (click)="toggleFilters($event)">
                 <span class="btn-text">{{ 'navbar.filters' | translate }}</span>
@@ -155,6 +157,7 @@
                 </div>
               }
             </div>
+            }
           </div>
           <div class="active-filters" style="display: none;"></div>
         </div>

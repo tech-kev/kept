@@ -1,6 +1,6 @@
 import { uiText } from 'src/app/i18n/messages';
 import { parseDateSearch } from '../../../../shared/note-search-date';
-import { Component, ElementRef, HostBinding, HostListener, OnInit, ViewChild, ChangeDetectorRef } from '@angular/core';
+import { Component, ElementRef, HostBinding, HostListener, OnInit, ViewChild, ChangeDetectorRef, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from 'src/app/services/auth.service';
 import { SharedService } from 'src/app/services/shared.service';
@@ -9,6 +9,7 @@ import { LabelI } from 'src/app/interfaces/labels';
 import { NoteI } from 'src/app/interfaces/notes';
 import { OfflineSyncService } from 'src/app/services/offline-sync.service';
 import { describeSyncStatus } from 'src/app/utils/sync-status';
+import { ForkUiPreferencesService } from 'src/app/services/fork-ui-preferences.service';
 
 
 @Component({
@@ -35,6 +36,8 @@ export class NavbarComponent implements OnInit {
   wasdCode = ['w', 'w', 's', 's', 'a', 'd', 'a', 'd', 'b', 'a', 'Enter'];
   konamiIndex = 0;
   wasdIndex = 0;
+  // Fork tech-kev (SOF-83): Filter-Button nur, wenn in den Einstellungen aktiviert.
+  readonly forkUi = inject(ForkUiPreferencesService);
 
   constructor(public Shared: SharedService, public auth: AuthService, private router: Router, private cdr: ChangeDetectorRef,
     public offlineSync: OfflineSyncService) { }

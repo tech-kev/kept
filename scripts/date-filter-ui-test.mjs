@@ -15,7 +15,11 @@ try {
   assert.ok((await context.request.post(fixture.origin + '/api/auth/browser/login', {
     data:credentials, headers:{'X-CSRF-Token':session.csrfToken, Origin:fixture.origin}
   })).ok());
-  await context.addInitScript(() => localStorage.setItem('kept_notification_permission_prompt_dismissed','1'));
+  await context.addInitScript(() => {
+    localStorage.setItem('kept_notification_permission_prompt_dismissed','1');
+    // Fork tech-kev (SOF-83): Der Filter-Button ist standardmäßig ausgeblendet.
+    localStorage.setItem('kept_show_search_filters','true');
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   await page.goto(fixture.origin);
