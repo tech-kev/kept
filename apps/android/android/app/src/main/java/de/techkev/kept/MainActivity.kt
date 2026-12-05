@@ -8,15 +8,19 @@ import android.webkit.WebView
 import androidx.core.view.WindowCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
+import de.techkev.kept.notifications.KeptNotifications
 import de.techkev.kept.plugins.KeptDownloadsPlugin
+import de.techkev.kept.plugins.KeptGeofencePlugin
 import de.techkev.kept.plugins.KeptLanguagePlugin
 import de.techkev.kept.plugins.KeptSystemUiPlugin
+import de.techkev.kept.plugins.KeptTimeRemindersPlugin
 import de.techkev.kept.plugins.KeptWebBridgePlugin
 import de.techkev.kept.plugins.KeptWorkspacePlugin
 import de.techkev.kept.server.NativeOidcRedirect
 import de.techkev.kept.server.ServerSettings
 import de.techkev.kept.server.ServerSignInActivity
 import de.techkev.kept.server.WebBootstrap
+import de.techkev.kept.workspace.WorkspaceEvents
 
 /** Hauptfenster: Capacitor-WebView mit dem gebündelten Kept-Frontend. */
 class MainActivity : BridgeActivity() {
@@ -38,11 +42,17 @@ class MainActivity : BridgeActivity() {
                 )
             }
         }
+        addIntentHandler { activity, intent, _ ->
+            KeptNotifications.forgetTapped(activity.applicationContext, intent)
+            false
+        }
         registerPlugin(KeptWorkspacePlugin::class.java)
         registerPlugin(KeptWebBridgePlugin::class.java)
         registerPlugin(KeptDownloadsPlugin::class.java)
         registerPlugin(KeptSystemUiPlugin::class.java)
         registerPlugin(KeptLanguagePlugin::class.java)
+        registerPlugin(KeptGeofencePlugin::class.java)
+        registerPlugin(KeptTimeRemindersPlugin::class.java)
 
         drawEdgeToEdge()
         if (intent != null) dispatchIntent(intent, fromNewIntent = false)
@@ -61,6 +71,22 @@ class MainActivity : BridgeActivity() {
                 WebBootstrap.confirmPendingSession(webView)
             }
         })
+        WorkspaceEvents.register(frontendWaker)
+    }
+
+    override fun onDestroy() {
+        WorkspaceEvents.unregister(frontendWaker)
+        super.onDestroy()
+    }
+
+    /**
+     * Neue native Aktionen (z. B. eine ausgelöste Erinnerung) sofort übernehmen lassen:
+     * NativeWorkspaceService gleicht bei einem focus-Ereignis ab.
+     */
+    private val frontendWaker = object : WorkspaceEvents.Listener {
+        override fun onActionsQueued(context: android.content.Context) {
+            runOnUiThread { bridge?.webView?.evaluateJavascript("window.dispatchEvent(new Event('focus'));", null) }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

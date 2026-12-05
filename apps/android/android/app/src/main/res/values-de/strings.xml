@@ -42,4 +42,19 @@
     <string name="file_export_cancelled">Für die Sicherung wurde keine Datei gewählt.</string>
     <string name="file_import_cancelled">Es wurde keine Datei gewählt.</string>
     <string name="file_transfer_failed">Kept konnte die Dateiübertragung nicht abschließen: %1$s</string>
+    <!-- Erinnerungen -->
+    <string name="reminder_default_title">Kept-Erinnerung</string>
+    <string name="channel_reminders">Erinnerungen</string>
+    <string name="channel_reminders_description">Zeitbasierte Erinnerungen zu deinen Notizen</string>
+    <string name="channel_location_reminders">Ortserinnerungen</string>
+    <string name="channel_location_reminders_description">Erinnerungen beim Ankommen an einem Ort oder beim Verlassen</string>
+    <string name="channel_location_monitoring">Ortsüberwachung</string>
+    <string name="channel_location_monitoring_description">Wird angezeigt, während Kept Orte für Ortserinnerungen überwacht</string>
+    <string name="monitoring_title">Ortserinnerungen aktiv</string>
+    <plurals name="monitoring_text">
+        <item quantity="one">Kept überwacht %d Ort</item>
+        <item quantity="other">Kept überwacht %d Orte</item>
+    </plurals>
+    <string name="test_notification_title">Kept-Testbenachrichtigung</string>
+    <string name="test_notification_body">Benachrichtigungen von Kept funktionieren auf diesem Gerät.</string>
 </resources>

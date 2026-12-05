@@ -26,6 +26,10 @@ object WorkspaceEvents {
         if (listeners.none { it === listener }) listeners += listener
     }
 
+    fun unregister(listener: Listener) {
+        listeners.removeAll { it === listener }
+    }
+
     fun workspaceSwitched(context: Context, previous: WorkspaceStore.Active?, current: WorkspaceStore.Active) =
         listeners.forEach { it.onWorkspaceSwitched(context.applicationContext, previous, current) }
 
