@@ -57,4 +57,50 @@
     </plurals>
     <string name="test_notification_title">Kept-Testbenachrichtigung</string>
     <string name="test_notification_body">Benachrichtigungen von Kept funktionieren auf diesem Gerät.</string>
+    <!-- Widgets -->
+    <string name="widget_list_label">Kept-Notizen</string>
+    <string name="widget_list_description">Zeigt zuletzt geänderte, angepinnte oder gefilterte Notizen. Checklisten abhaken und neue Notizen direkt vom Startbildschirm anlegen.</string>
+    <string name="widget_single_label">Kept-Notiz</string>
+    <string name="widget_single_description">Pinnt eine Notiz mit ihrem ganzen Inhalt auf den Startbildschirm.</string>
+    <string name="widget_refresh">Aktualisieren</string>
+    <string name="widget_settings">Widget-Einstellungen</string>
+    <string name="widget_open_note">Notiz öffnen</string>
+    <string name="widget_create_plain">Neue Notiz</string>
+    <string name="widget_create_checklist">Neue Checkliste</string>
+    <string name="widget_create_drawing">Neue Zeichnung</string>
+    <string name="widget_create_camera">Neue Foto-Notiz</string>
+    <string name="widget_mode_recent">Zuletzt geändert</string>
+    <string name="widget_mode_pinned">Angepinnte Notizen</string>
+    <string name="widget_mode_label">Nach Label</string>
+    <string name="widget_mode_binder">Nach Binder</string>
+    <string name="widget_status_open_app">Öffne Kept, um deine Notizen zu sehen</string>
+    <string name="widget_status_signed_out">Öffne Kept und melde dich an</string>
+    <string name="widget_status_offline">Offline · zuletzt bekannte Notizen</string>
+    <string name="widget_empty_open_app">Öffne Kept einmal, damit deine Notizen hier erscheinen.</string>
+    <string name="widget_empty_choose_filter">Wähle in den Widget-Einstellungen Labels oder Binder aus.</string>
+    <string name="widget_empty_pinned">Keine angepinnten Notizen</string>
+    <string name="widget_empty_notes">Noch keine Notizen</string>
+    <string name="widget_untitled">Notiz ohne Titel</string>
+    <string name="widget_locked_note">Gesperrte Notiz</string>
+    <string name="widget_locked_text">Öffne Kept, um diese Notiz zu entsperren.</string>
+    <string name="widget_single_missing_title">Notiz nicht gefunden</string>
+    <string name="widget_single_missing_text">Tippe, um eine Notiz für dieses Widget auszuwählen.</string>
+    <string name="widget_single_empty_note">Diese Notiz ist leer.</string>
+    <plurals name="widget_more_items">
+        <item quantity="one">+%d weiterer Eintrag</item>
+        <item quantity="other">+%d weitere Einträge</item>
+    </plurals>
+    <string name="widget_config_title">Widget einrichten</string>
+    <string name="widget_config_intro">Lege fest, welche Notizen dieses Widget zeigt und wie es aussieht.</string>
+    <string name="widget_config_content">Notizen</string>
+    <string name="widget_config_no_choices">Noch keine Labels oder Binder. Öffne zuerst Kept, damit das Widget deine Notizen kennt.</string>
+    <string name="widget_config_pinned_first">Angepinnte Notizen zuerst</string>
+    <string name="widget_config_create_buttons">Schaltflächen für neue Notizen zeigen</string>
+    <string name="widget_config_add">Widget hinzufügen</string>
+    <string name="widget_config_save">Speichern</string>
+    <string name="widget_single_config_title">Notiz auswählen</string>
+    <string name="widget_single_config_intro">Dieses Widget zeigt den ganzen Inhalt einer Notiz.</string>
+    <string name="widget_single_config_search">Notizen durchsuchen</string>
+    <string name="widget_single_config_no_notes">Noch keine Notizen verfügbar. Öffne zuerst Kept.</string>
+    <string name="widget_single_config_no_match">Keine passenden Notizen</string>
 </resources>

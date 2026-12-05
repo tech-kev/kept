@@ -25,6 +25,7 @@ import de.techkev.kept.server.ServerSettings
 import de.techkev.kept.server.ServerSetupActivity
 import de.techkev.kept.server.ServerSignInActivity
 import de.techkev.kept.server.WebBootstrap
+import de.techkev.kept.share.ShareIntake
 import de.techkev.kept.util.PluginRejection
 import de.techkev.kept.util.jsObjectOf
 import de.techkev.kept.util.requireString
@@ -87,6 +88,8 @@ class KeptWorkspacePlugin : Plugin() {
                 WorkspaceReminders.suppressWorkspace(context, previous.id, previous.generation)
             }
             WorkspaceEvents.workspaceSwitched(context, previous, store.active()!!)
+            // Freigaben, die vor dem ersten Start eintrafen, jetzt übergeben.
+            ShareIntake.drain(context)
         }
         null
     }

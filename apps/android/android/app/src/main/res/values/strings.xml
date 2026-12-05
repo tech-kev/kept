@@ -62,4 +62,50 @@
     </plurals>
     <string name="test_notification_title">Kept test notification</string>
     <string name="test_notification_body">Notifications from Kept work on this device.</string>
+    <!-- Widgets -->
+    <string name="widget_list_label">Kept notes</string>
+    <string name="widget_list_description">Shows recent, pinned or filtered notes. Tick checklist items and create notes right from your home screen.</string>
+    <string name="widget_single_label">Kept note</string>
+    <string name="widget_single_description">Pins one note with its full content to your home screen.</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_settings">Widget settings</string>
+    <string name="widget_open_note">Open note</string>
+    <string name="widget_create_plain">New note</string>
+    <string name="widget_create_checklist">New checklist</string>
+    <string name="widget_create_drawing">New drawing</string>
+    <string name="widget_create_camera">New photo note</string>
+    <string name="widget_mode_recent">Recent notes</string>
+    <string name="widget_mode_pinned">Pinned notes</string>
+    <string name="widget_mode_label">By label</string>
+    <string name="widget_mode_binder">By binder</string>
+    <string name="widget_status_open_app">Open Kept to show your notes</string>
+    <string name="widget_status_signed_out">Open Kept and sign in</string>
+    <string name="widget_status_offline">Offline · last known notes</string>
+    <string name="widget_empty_open_app">Open Kept once to show your notes here.</string>
+    <string name="widget_empty_choose_filter">Choose labels or binders in the widget settings.</string>
+    <string name="widget_empty_pinned">No pinned notes</string>
+    <string name="widget_empty_notes">No notes yet</string>
+    <string name="widget_untitled">Untitled note</string>
+    <string name="widget_locked_note">Locked note</string>
+    <string name="widget_locked_text">Open Kept to unlock this note.</string>
+    <string name="widget_single_missing_title">Note not found</string>
+    <string name="widget_single_missing_text">Tap to choose a note for this widget.</string>
+    <string name="widget_single_empty_note">This note is empty.</string>
+    <plurals name="widget_more_items">
+        <item quantity="one">+%d more item</item>
+        <item quantity="other">+%d more items</item>
+    </plurals>
+    <string name="widget_config_title">Set up widget</string>
+    <string name="widget_config_intro">Choose which notes this widget shows and how it looks.</string>
+    <string name="widget_config_content">Notes</string>
+    <string name="widget_config_no_choices">No labels or binders yet. Open Kept first so the widget knows your notes.</string>
+    <string name="widget_config_pinned_first">Pinned notes first</string>
+    <string name="widget_config_create_buttons">Show buttons for new notes</string>
+    <string name="widget_config_add">Add widget</string>
+    <string name="widget_config_save">Save</string>
+    <string name="widget_single_config_title">Choose a note</string>
+    <string name="widget_single_config_intro">This widget shows the full content of one note.</string>
+    <string name="widget_single_config_search">Search notes</string>
+    <string name="widget_single_config_no_notes">No notes available yet. Open Kept first.</string>
+    <string name="widget_single_config_no_match">No matching notes</string>
 </resources>

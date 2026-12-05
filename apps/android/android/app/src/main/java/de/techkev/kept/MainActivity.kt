@@ -12,14 +12,22 @@ import de.techkev.kept.notifications.KeptNotifications
 import de.techkev.kept.plugins.KeptDownloadsPlugin
 import de.techkev.kept.plugins.KeptGeofencePlugin
 import de.techkev.kept.plugins.KeptLanguagePlugin
+import de.techkev.kept.plugins.KeptShareIntentsPlugin
 import de.techkev.kept.plugins.KeptSystemUiPlugin
 import de.techkev.kept.plugins.KeptTimeRemindersPlugin
 import de.techkev.kept.plugins.KeptWebBridgePlugin
+import de.techkev.kept.plugins.KeptWidgetIntentsPlugin
 import de.techkev.kept.plugins.KeptWorkspacePlugin
 import de.techkev.kept.server.NativeOidcRedirect
 import de.techkev.kept.server.ServerSettings
 import de.techkev.kept.server.ServerSignInActivity
 import de.techkev.kept.server.WebBootstrap
+import de.techkev.kept.share.ShareIntake
+import de.techkev.kept.util.PluginScope
+import de.techkev.kept.widget.WidgetAuth
+import de.techkev.kept.widget.WidgetIntents
+import de.techkev.kept.widget.WidgetUpdates
+import kotlinx.coroutines.launch
 import de.techkev.kept.workspace.WorkspaceEvents
 
 /** Hauptfenster: Capacitor-WebView mit dem gebündelten Kept-Frontend. */
@@ -44,6 +52,22 @@ class MainActivity : BridgeActivity() {
         }
         addIntentHandler { activity, intent, _ ->
             KeptNotifications.forgetTapped(activity.applicationContext, intent)
+            // kept://note/... aus Widgets und Erinnerungen: Wunsch merken, Link geht trotzdem ans Frontend.
+            WidgetIntents.capture(activity.applicationContext, intent)
+            false
+        }
+        addIntentHandler { activity, intent, _ ->
+            // Inhalte aus dem Teilen-Menü werden nativ zur Notiz (siehe ShareIntake).
+            // Aus dem Verlauf neu geöffnet: dieselbe Freigabe nicht noch einmal anlegen.
+            val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+            if (!ShareIntake.canHandle(intent) || fromHistory || intent.getBooleanExtra(EXTRA_SHARE_HANDLED, false)) {
+                return@addIntentHandler false
+            }
+            intent.putExtra(EXTRA_SHARE_HANDLED, true)
+            val context = activity.applicationContext
+            PluginScope.io.launch {
+                if (ShareIntake.capture(context, intent) != null) ShareIntake.drain(context)
+            }
             false
         }
         registerPlugin(KeptWorkspacePlugin::class.java)
@@ -53,8 +77,12 @@ class MainActivity : BridgeActivity() {
         registerPlugin(KeptLanguagePlugin::class.java)
         registerPlugin(KeptGeofencePlugin::class.java)
         registerPlugin(KeptTimeRemindersPlugin::class.java)
+        registerPlugin(KeptShareIntentsPlugin::class.java)
+        registerPlugin(KeptWidgetIntentsPlugin::class.java)
 
         drawEdgeToEdge()
+        // Nach einer Neuerstellung (z. B. Drehen) wurde der Intent schon verarbeitet.
+        if (savedInstanceState != null) intent?.putExtra(EXTRA_SHARE_HANDLED, true)
         if (intent != null) dispatchIntent(intent, fromNewIntent = false)
         // Absicherung für den ersten Seitenaufbau, bevor das Document-Start-Skript greift.
         ServerSettings.applyCookie(ServerSettings.serverUrl(this))
@@ -72,6 +100,18 @@ class MainActivity : BridgeActivity() {
             }
         })
         WorkspaceEvents.register(frontendWaker)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        bridge?.webView?.let(WidgetAuth::syncFrom)
+        if (WidgetUpdates.hasWidgets(this)) WidgetUpdates.refreshNow(applicationContext)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Hell/Dunkel gewechselt: Widgets mit passenden Farben neu zeichnen.
+        WidgetUpdates.redrawAll(applicationContext)
     }
 
     override fun onDestroy() {
@@ -101,6 +141,10 @@ class MainActivity : BridgeActivity() {
 
     private fun dispatchIntent(intent: Intent, fromNewIntent: Boolean): Boolean =
         intentHandlers.any { it.handle(this, intent, fromNewIntent) }
+
+    companion object {
+        private const val EXTRA_SHARE_HANDLED = "de.techkev.kept.SHARE_HANDLED"
+    }
 
     @Suppress("DEPRECATION")
     private fun drawEdgeToEdge() {
