@@ -1,0 +1,3 @@
+# Abhängigkeiten und erzeugtes Web-Frontend (scripts/prepare-web.mjs)
+node_modules/
+www/

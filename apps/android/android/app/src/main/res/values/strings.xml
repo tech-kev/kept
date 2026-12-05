@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kept</string>
+    <string name="title_activity_main">Kept</string>
+    <string name="package_name">de.techkev.kept</string>
+    <string name="custom_url_scheme">kept</string>
+
+    <string name="action_cancel">Cancel</string>
+    <string name="action_next">Next</string>
+
+    <!-- Serververbindung -->
+    <string name="server_setup_title">Connect to your Kept server</string>
+    <string name="server_setup_intro">Enter the address of your Kept server. Your notes are then loaded from there and stay in sync across your devices.</string>
+    <string name="server_setup_url_label">Server address</string>
+    <string name="server_setup_connect">Connect</string>
+    <string name="server_forget_failed">Kept could not forget the server address.</string>
+    <string name="server_error_invalid_url">Enter a valid address, for example https://kept.example.com</string>
+    <string name="server_error_unknown_host">This address could not be found. Check the spelling and your network.</string>
+    <string name="server_error_unreachable">The server cannot be reached: %1$s</string>
+    <string name="server_error_certificate">The server\'s certificate is not trusted: %1$s. Install your own CA as a user certificate in Android settings if you use one.</string>
+    <string name="server_error_blocked">A proxy in front of the server rejected the request (HTTP %1$d). If it requires its own sign-in, add the connection headers it needs.</string>
+    <string name="server_error_http">The server answered with an error (HTTP %1$d).</string>
+    <string name="server_error_not_kept">No Kept server answers at this address.</string>
+    <string name="server_cleartext_title">Unencrypted connection</string>
+    <string name="server_cleartext_text">%1$s uses HTTP without encryption. Anyone on the same network can read your notes and your password. Only use this on a trusted home network.</string>
+    <string name="server_cleartext_confirm">Connect anyway</string>
+    <string name="server_empty_title">No account yet</string>
+    <string name="server_empty_text">This Kept server has no account yet. After connecting you can create the first administrator account.</string>
+
+    <!-- Anmeldung für den Umzug auf einen Server -->
+    <string name="signin_title">Move your notes to a server</string>
+    <string name="signin_intro">Sign in to the Kept server that should keep your notes from now on. A copy stays on this device.</string>
+    <string name="signin_username">Username</string>
+    <string name="signin_password">Password</string>
+    <string name="signin_totp">Two-factor code</string>
+    <string name="signin_totp_hint">6-digit code from your authenticator app or an 8-character backup code</string>
+    <string name="signin_totp_invalid">The two-factor code is not valid.</string>
+    <string name="signin_oidc">Sign in with %1$s</string>
+    <string name="signin_oidc_failed">Single sign-on failed: %1$s</string>
+    <string name="signin_submit">Sign in</string>
+    <string name="signin_cancelled">Sign-in was cancelled.</string>
+    <string name="signin_connection_expired">The prepared connection is no longer available. Sign in again.</string>
+    <string name="signin_invalid_gateway_header">A gateway header for this server is not valid.</string>
+
+    <!-- Dateien -->
+    <string name="download_saved">Saved to Downloads: %1$s</string>
+    <string name="file_export_cancelled">No file was chosen for the backup.</string>
+    <string name="file_import_cancelled">No file was chosen.</string>
+    <string name="file_transfer_failed">Kept could not complete the file transfer: %1$s</string>
+</resources>

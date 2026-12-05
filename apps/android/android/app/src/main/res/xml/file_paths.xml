@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Freigaben für FileProvider: Teilen von Dateien und Kamerafotos aus Widgets. -->
+<paths>
+    <cache-path name="shared_files" path="shared-files/" />
+    <cache-path name="camera_captures" path="camera-captures/" />
+    <files-path name="workspace_files" path="workspace/staged-files/" />
+</paths>

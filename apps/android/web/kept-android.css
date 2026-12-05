@@ -1,0 +1,453 @@
+/*
+ * Kept Android – Layout-Anpassungen für die native Hülle
+ *
+ * Die App zeichnet randlos hinter Status- und Navigationsleiste (edge-to-edge).
+ * Diese Regeln halten Bedienelemente aus den Systembereichen heraus. Zustände
+ * zur Laufzeit (Tastatur offen, Editor offen) setzt kept-android-shell.js.
+ *
+ * Eingebunden nach den Angular-Styles; !important ist nötig, weil die
+ * Komponenten-Styles des Frontends dieselben Eigenschaften setzen.
+ */
+
+:root {
+  --ka-safe-top: env(safe-area-inset-top, 0px);
+  --ka-safe-right: env(safe-area-inset-right, 0px);
+  --ka-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ka-safe-left: env(safe-area-inset-left, 0px);
+  --ka-navbar: 64px;
+  --ka-format-bar: 48px;
+  --ka-editor-top: 8px;
+  /* Untere Leisten halten auch bei Gestennavigation Abstand zum Rand. */
+  --ka-bottom-offset: max(var(--ka-safe-bottom), 28px);
+  --ka-drawing-top: max(var(--ka-safe-top), 44px);
+  --ka-landscape-left: max(var(--ka-safe-left), 88px);
+  --ka-editor-clearance: calc(var(--ka-format-bar) + var(--ka-bottom-offset) + 32px);
+}
+
+html,
+body {
+  min-height: 100%;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+  scrollbar-gutter: auto !important;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* ---------------------------------------------------------------------------
+ * Suchleiste oben: schwebt als Karte unter der Statusleiste
+ * ------------------------------------------------------------------------- */
+
+app-navbar {
+  display: block !important;
+  position: relative !important;
+  z-index: 1000 !important;
+  background: transparent !important;
+}
+
+app-navbar .main-container {
+  position: fixed !important;
+  top: var(--ka-safe-top) !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 1000 !important;
+  height: 56px !important;
+  max-height: 56px !important;
+  padding: 4px 12px !important;
+  overflow: visible !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+app-navbar .navbar {
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 4px 8px !important;
+  border-radius: 8px !important;
+  background: #2d2e30 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 1px 3px 1px rgba(0, 0, 0, .15) !important;
+}
+
+body.light-theme app-navbar .navbar {
+  background: #fff !important;
+  border: 1px solid #dfe1e5 !important;
+  box-shadow: 0 1px 2px rgba(60, 64, 67, .3), 0 1px 3px 1px rgba(60, 64, 67, .15) !important;
+}
+
+/* Logo und Titel haben in der kompakten Leiste keinen Platz. */
+app-navbar .keep-img,
+app-navbar .first-col .text {
+  display: none !important;
+}
+
+app-navbar .first-col {
+  flex: 0 0 40px !important;
+  width: 40px !important;
+  min-width: 40px !important;
+  height: 40px !important;
+  padding-right: 8px !important;
+}
+
+app-navbar .first-col .pic-container {
+  width: 40px !important;
+  height: 40px !important;
+  margin: 0 !important;
+  padding: 8px !important;
+}
+
+app-navbar .first-col .menu-icon {
+  margin-bottom: 0 !important;
+}
+
+body:not(.light-theme) app-navbar .main-container {
+  border-bottom: none !important;
+  box-shadow: none !important;
+}
+
+body:not(.light-theme) app-main section {
+  border-top: none !important;
+}
+
+@media (orientation: landscape) {
+  app-navbar .main-container {
+    left: var(--ka-landscape-left) !important;
+    right: var(--ka-safe-right) !important;
+    width: auto !important;
+  }
+}
+
+/* Die Leiste ist hier fixiert statt sticky, der Inhalt braucht deshalb eigenen Abstand.
+ * Telefone: Neue Notizen entstehen über den runden Button, die Notizen beginnen direkt unter der Leiste. */
+app-notes > section > .main-container.native-phone-layout {
+  margin-top: calc(var(--ka-safe-top) + var(--ka-navbar) + 12px) !important;
+}
+
+/* Tablets: Über den Notizen sitzt das Eingabefeld „Notiz schreiben …“. */
+.main-section:not(.native-phone-layout) {
+  padding-top: calc(var(--ka-safe-top) + var(--ka-navbar)) !important;
+}
+
+/* Im Editor blendet die App die Suchleiste aus. */
+body.kept-android-compose-active app-navbar,
+body:has(app-input .mobile-compose-mode) app-navbar,
+body.kept-android-compose-active app-navbar .main-container,
+body:has(app-input .mobile-compose-mode) app-navbar .main-container {
+  display: none !important;
+}
+
+body.kept-android-compose-active app-navbar,
+body:has(app-input .mobile-compose-mode) app-navbar {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * Schwebende Buttons: Neue Notiz und Smart Capture
+ * ------------------------------------------------------------------------- */
+
+.mobile-compose-fab {
+  right: calc(var(--ka-safe-right) + 16px) !important;
+  bottom: calc(var(--ka-safe-bottom) + 16px) !important;
+}
+
+.smart-capture-fab {
+  right: calc(var(--ka-safe-right) + 16px) !important;
+  bottom: calc(var(--ka-safe-bottom) + 100px) !important;
+}
+
+.smart-gemma-prompt {
+  right: calc(var(--ka-safe-right) + 16px) !important;
+  bottom: calc(var(--ka-safe-bottom) + 184px) !important;
+  max-width: calc(100vw - var(--ka-safe-left) - var(--ka-safe-right) - 32px) !important;
+}
+
+/* Tablets haben keinen Button für neue Notizen, Smart Capture rückt in die Ecke. */
+.main-section:not(.native-phone-layout) .smart-capture-fab {
+  right: calc(var(--ka-safe-right) + 16px) !important;
+  bottom: calc(var(--ka-safe-bottom) + 16px) !important;
+}
+
+.main-section:not(.native-phone-layout) .smart-gemma-prompt {
+  right: calc(var(--ka-safe-right) + 16px) !important;
+  bottom: calc(var(--ka-safe-bottom) + 88px) !important;
+}
+
+/* Telefone quer: Die Breite erreicht Desktop-Breakpoints, die Buttons bleiben trotzdem. */
+@media (orientation: landscape) {
+  .main-section.native-phone-layout .mobile-compose-fab {
+    position: fixed !important;
+    left: auto !important;
+    right: calc(var(--ka-safe-right) + 16px) !important;
+    bottom: calc(var(--ka-safe-bottom) + 16px) !important;
+    z-index: 1400 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 56px !important;
+    height: 56px !important;
+    border: none !important;
+    border-radius: 16px !important;
+    background: #fff !important;
+    color: #1a73e8 !important;
+    box-shadow: 0 1px 3px 0 rgba(60, 64, 67, .3), 0 4px 8px 3px rgba(60, 64, 67, .15) !important;
+    cursor: pointer !important;
+  }
+
+  .main-section.native-phone-layout .mobile-compose-fab .material-symbols-outlined {
+    font-size: 28px !important;
+    line-height: 1 !important;
+  }
+
+  .main-section.native-phone-layout .smart-capture-fab {
+    right: calc(var(--ka-safe-right) + 88px) !important;
+    bottom: calc(var(--ka-safe-bottom) + 16px) !important;
+  }
+
+  .main-section.native-phone-layout .smart-gemma-prompt {
+    right: calc(var(--ka-safe-right) + 16px) !important;
+    bottom: calc(var(--ka-safe-bottom) + 88px) !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Seitenleiste
+ * ------------------------------------------------------------------------- */
+
+.main-sidebar {
+  padding-top: calc(var(--ka-navbar) + var(--ka-safe-top)) !important;
+}
+
+/* Telefone quer: Die Seitenleiste legt sich als Schublade über die Notizen. */
+@media (orientation: landscape) {
+  .main-sidebar.native-phone-drawer {
+    box-sizing: border-box !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-height: 100vh !important;
+    max-height: 100dvh !important;
+    padding-top: calc(var(--ka-navbar) + var(--ka-safe-top)) !important;
+    padding-bottom: calc(var(--ka-safe-bottom) + 20px) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain !important;
+    scrollbar-width: none !important;
+  }
+
+  .main-sidebar.native-phone-drawer::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  .main-sidebar.native-phone-drawer:not(.close) {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    z-index: 990 !important;
+    width: min(360px, 100vw) !important;
+    background: #202124 !important;
+    box-shadow: 0 0 16px rgba(0, 0, 0, .35) !important;
+  }
+
+  body.light-theme .main-sidebar.native-phone-drawer:not(.close) {
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .main-sidebar.native-phone-drawer .sidenav-labels-wrap {
+    flex: 0 0 auto !important;
+    min-height: 0 !important;
+    max-height: 28vh !important;
+  }
+
+  .main-sidebar.native-phone-drawer .sidenav-labels {
+    max-height: 28vh !important;
+    overflow-y: auto !important;
+  }
+
+  .main-sidebar.native-phone-drawer .install-section,
+  .main-sidebar.native-phone-drawer .sidebar-branding {
+    margin-top: 0 !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Vollbild-Editor
+ * ------------------------------------------------------------------------- */
+
+.mobile-top-bar {
+  top: calc(var(--ka-safe-top) + var(--ka-editor-top)) !important;
+  margin-bottom: calc(var(--ka-safe-top) + var(--ka-editor-top)) !important;
+}
+
+/* Formatleiste über dem Gestenbereich; mit offener Tastatur direkt darüber. */
+.mobile-bottom-bar {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: var(--ka-bottom-offset) !important;
+  z-index: 2000 !important;
+  width: 100% !important;
+  padding-bottom: 0 !important;
+  border-top: none !important;
+  box-shadow: 0 -8px 18px rgba(60, 64, 67, .28) !important;
+}
+
+body.kept-android-keyboard-open .mobile-bottom-bar {
+  bottom: -1px !important;
+}
+
+/* Anhänge als waagrechte Leiste direkt über der Formatleiste. */
+.mobile-compose-mode .note-main .attachments-list {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: calc(var(--ka-format-bar) + var(--ka-bottom-offset)) !important;
+  z-index: 1999 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 6px 8px !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  scrollbar-width: none !important;
+  background: inherit !important;
+  border-top: 1px solid rgba(255, 255, 255, .1) !important;
+  -webkit-mask-image: linear-gradient(to right, #000 70%, transparent 100%) !important;
+  mask-image: linear-gradient(to right, #000 70%, transparent 100%) !important;
+}
+
+.mobile-compose-mode .note-main .attachments-list::-webkit-scrollbar {
+  display: none !important;
+}
+
+.mobile-compose-mode .note-main .attachment-card {
+  flex-shrink: 0 !important;
+  max-width: min(220px, 65vw) !important;
+}
+
+/* Der Cursor soll nie unter der Formatleiste verschwinden. */
+.mobile-compose-mode .note-main {
+  overflow-x: hidden !important;
+  scroll-padding-bottom: var(--ka-editor-clearance) !important;
+}
+
+.mobile-compose-mode .note-container {
+  box-sizing: border-box !important;
+  padding-bottom: var(--ka-editor-clearance) !important;
+  scroll-padding-bottom: var(--ka-editor-clearance) !important;
+}
+
+.mobile-compose-mode .note-main .note-container:not(.has-checklist) .note-body {
+  padding-bottom: calc(60px + var(--ka-bottom-offset)) !important;
+}
+
+.mobile-compose-mode .note-container .labels-container,
+.mobile-compose-mode .note-container .reminder-chip {
+  margin-bottom: 12px !important;
+}
+
+body.kept-android-keyboard-open .mobile-compose-mode .note-main {
+  scroll-padding-bottom: calc(var(--ka-format-bar) + 32px) !important;
+}
+
+body.kept-android-keyboard-open .mobile-compose-mode .note-container {
+  padding-bottom: calc(var(--ka-format-bar) + 32px) !important;
+  scroll-padding-bottom: calc(var(--ka-format-bar) + 32px) !important;
+}
+
+body.kept-android-keyboard-open .mobile-compose-mode .note-main .note-container:not(.has-checklist) .note-body {
+  padding-bottom: 72px !important;
+}
+
+body.kept-android-keyboard-open .mobile-compose-mode .note-container .labels-container,
+body.kept-android-keyboard-open .mobile-compose-mode .note-container .reminder-chip {
+  margin-bottom: 20px !important;
+}
+
+/* Nach dem Verkleinern durch die Tastatur kann der Editor um ein Pixel überstehen.
+ * Dann scrollt nur der Notizinhalt, ohne sichtbare Scrollbalken. */
+body.kept-android-keyboard-open .modal-container:has(.mobile-compose-mode) {
+  overflow-y: hidden !important;
+  scrollbar-gutter: auto !important;
+}
+
+html.kept-android-keyboard-open,
+html.kept-android-keyboard-open body,
+body.kept-android-keyboard-open app-input .mobile-compose-mode,
+body.kept-android-keyboard-open app-input .mobile-compose-mode * {
+  scrollbar-gutter: auto !important;
+  scrollbar-width: none !important;
+  scrollbar-color: transparent transparent !important;
+}
+
+html.kept-android-keyboard-open,
+html.kept-android-keyboard-open body {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+body.kept-android-keyboard-open app-input .mobile-compose-mode,
+body.kept-android-keyboard-open app-input .mobile-compose-mode .note-main,
+body.kept-android-keyboard-open app-input .mobile-compose-mode .note-container {
+  width: 100% !important;
+}
+
+html.kept-android-keyboard-open::-webkit-scrollbar,
+html.kept-android-keyboard-open body::-webkit-scrollbar,
+body.kept-android-keyboard-open .modal-container:has(.mobile-compose-mode)::-webkit-scrollbar,
+body.kept-android-keyboard-open app-input .mobile-compose-mode::-webkit-scrollbar,
+body.kept-android-keyboard-open app-input .mobile-compose-mode *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * Zeichnen: Werkzeugleiste unter Kamera-Aussparung und Statusleiste
+ * ------------------------------------------------------------------------- */
+
+.mobile-compose-mode .note-main.drawing-note {
+  box-sizing: border-box !important;
+  padding-top: var(--ka-drawing-top) !important;
+}
+
+.mobile-compose-mode .note-main.drawing-note .drawing-editor {
+  min-height: calc(100vh - var(--ka-drawing-top)) !important;
+  min-height: calc(100dvh - var(--ka-drawing-top)) !important;
+}
+
+.note-main.drawing-fullscreen {
+  top: var(--ka-drawing-top) !important;
+  height: calc(100vh - var(--ka-drawing-top)) !important;
+  height: calc(100dvh - var(--ka-drawing-top)) !important;
+}
+
+.drawing-fullscreen .drawing-editor {
+  height: calc(100vh - var(--ka-drawing-top)) !important;
+  height: calc(100dvh - var(--ka-drawing-top)) !important;
+}
+
+.mobile-compose-mode .note-main.drawing-note .drawing-toolbar,
+.drawing-fullscreen .drawing-toolbar {
+  box-sizing: border-box !important;
+  min-height: 68px !important;
+  padding-top: 8px !important;
+  overflow: visible !important;
+}
+
+.drawing-fullscreen .drawing-canvas-wrap {
+  min-height: calc(100vh - var(--ka-drawing-top) - 88px) !important;
+  min-height: calc(100dvh - var(--ka-drawing-top) - 88px) !important;
+}
+
+@media (max-width: 599px) {
+  .mobile-compose-mode .note-main.drawing-note .drawing-toolbar,
+  .drawing-fullscreen .drawing-toolbar {
+    min-height: 88px !important;
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "kept-android",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Native Android-Hülle für den Kept-Fork tech-kev/kept",
+  "scripts": {
+    "web": "node scripts/prepare-web.mjs",
+    "sync": "node scripts/prepare-web.mjs && cap sync android",
+    "build:debug": "npm run sync && cd android && ./gradlew assembleDebug",
+    "build:release": "npm run sync && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.3.8",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.3.8",
+    "@capacitor/keyboard": "8.0.6",
+    "@capacitor/preferences": "8.0.1",
+    "@capacitor/splash-screen": "8.0.2",
+    "@capacitor/status-bar": "8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.8"
+  }
+}

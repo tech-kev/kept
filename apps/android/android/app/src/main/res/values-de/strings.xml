@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_cancel">Abbrechen</string>
+    <string name="action_next">Weiter</string>
+
+    <!-- Serververbindung -->
+    <string name="server_setup_title">Mit deinem Kept-Server verbinden</string>
+    <string name="server_setup_intro">Gib die Adresse deines Kept-Servers ein. Deine Notizen werden dann von dort geladen und bleiben auf allen Geräten synchron.</string>
+    <string name="server_setup_url_label">Serveradresse</string>
+    <string name="server_setup_connect">Verbinden</string>
+    <string name="server_forget_failed">Kept konnte die Serveradresse nicht entfernen.</string>
+    <string name="server_error_invalid_url">Gib eine gültige Adresse ein, zum Beispiel https://kept.example.com</string>
+    <string name="server_error_unknown_host">Diese Adresse wurde nicht gefunden. Prüfe die Schreibweise und dein Netzwerk.</string>
+    <string name="server_error_unreachable">Der Server ist nicht erreichbar: %1$s</string>
+    <string name="server_error_certificate">Dem Zertifikat des Servers wird nicht vertraut: %1$s. Eine eigene CA kannst du in den Android-Einstellungen als Nutzerzertifikat installieren.</string>
+    <string name="server_error_blocked">Ein Proxy vor dem Server hat die Anfrage abgelehnt (HTTP %1$d). Verlangt er eine eigene Anmeldung, hinterlege die nötigen Verbindungs-Header.</string>
+    <string name="server_error_http">Der Server hat mit einem Fehler geantwortet (HTTP %1$d).</string>
+    <string name="server_error_not_kept">Unter dieser Adresse antwortet kein Kept-Server.</string>
+    <string name="server_cleartext_title">Unverschlüsselte Verbindung</string>
+    <string name="server_cleartext_text">%1$s nutzt HTTP ohne Verschlüsselung. Wer im selben Netz ist, kann deine Notizen und dein Passwort mitlesen. Nutze das nur in einem vertrauenswürdigen Heimnetz.</string>
+    <string name="server_cleartext_confirm">Trotzdem verbinden</string>
+    <string name="server_empty_title">Noch kein Konto</string>
+    <string name="server_empty_text">Auf diesem Kept-Server gibt es noch kein Konto. Nach dem Verbinden kannst du das erste Administratorkonto anlegen.</string>
+
+    <!-- Anmeldung für den Umzug auf einen Server -->
+    <string name="signin_title">Notizen auf einen Server umziehen</string>
+    <string name="signin_intro">Melde dich bei dem Kept-Server an, der deine Notizen ab jetzt speichern soll. Eine Kopie bleibt auf diesem Gerät.</string>
+    <string name="signin_username">Benutzername</string>
+    <string name="signin_password">Passwort</string>
+    <string name="signin_totp">Zwei-Faktor-Code</string>
+    <string name="signin_totp_hint">6-stelliger Code aus deiner Authenticator-App oder ein 8-stelliger Backup-Code</string>
+    <string name="signin_totp_invalid">Der Zwei-Faktor-Code ist ungültig.</string>
+    <string name="signin_oidc">Mit %1$s anmelden</string>
+    <string name="signin_oidc_failed">Die Anmeldung per SSO ist fehlgeschlagen: %1$s</string>
+    <string name="signin_submit">Anmelden</string>
+    <string name="signin_cancelled">Die Anmeldung wurde abgebrochen.</string>
+    <string name="signin_connection_expired">Die vorbereitete Verbindung ist nicht mehr verfügbar. Melde dich erneut an.</string>
+    <string name="signin_invalid_gateway_header">Ein Gateway-Header für diesen Server ist ungültig.</string>
+
+    <!-- Dateien -->
+    <string name="download_saved">In „Downloads“ gespeichert: %1$s</string>
+    <string name="file_export_cancelled">Für die Sicherung wurde keine Datei gewählt.</string>
+    <string name="file_import_cancelled">Es wurde keine Datei gewählt.</string>
+    <string name="file_transfer_failed">Kept konnte die Dateiübertragung nicht abschließen: %1$s</string>
+</resources>
