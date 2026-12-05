@@ -9,7 +9,7 @@ const { normalizeLanguage } = require('../shared/language-preference');
 const { parseDateSearch } = require('../shared/note-search-date');
 const { createRequestLimits, createExclusiveTask } = require('./request-limits');
 const { StorageQuota } = require('./storage-quota');
-const { maxFileBytes: MAX_FILE_BYTES } = require('../shared/upload-limits.json');
+const { maxFileBytes: MAX_FILE_BYTES, maxAttachmentBytes: MAX_ATTACHMENT_BYTES } = require('../shared/upload-limits.json');
 const { createSharedNoteOrganization } = require('./shared-note-organization');
 const { createManagedNoticePoller } = require('./managed-notice');
 const crypto = require('crypto');
@@ -322,7 +322,7 @@ const uploadAttachment = multer({
       cb(null, `att-${Date.now()}-${randomHex(16)}${ext}`);
     }
   }),
-  limits: { ...MULTIPART_FIELD_LIMITS, fileSize: MAX_FILE_BYTES }, // 100 MiB per file (inclusive in Multer 2.5)
+  limits: { ...MULTIPART_FIELD_LIMITS, fileSize: MAX_ATTACHMENT_BYTES }, // Fork tech-kev (SOF-31): 5 GiB per file (inclusive in Multer 2.5)
   fileFilter: (_req, file, cb) => {
     if (!safeAttachmentExtension(file)) {
       return cb(new Error('This file type is not allowed. Supported formats: PDF, Office documents, text files, and archives.'));
@@ -5724,7 +5724,7 @@ app.get('/api/uploads/images/:filename', requireAuth, asyncRoute(async (req, res
 // Same disk storage/type checks as attachments, with room for a full note's
 // JSON field. This parser runs only after authentication and owner checks.
 const uploadEncryptionRemoval = multer({ storage: uploadAttachment.storage, fileFilter: uploadAttachment.fileFilter,
-  limits: { ...MULTIPART_FIELD_LIMITS, fields: 1, fieldSize: 25 * 1024 * 1024, files: 1000, fileSize: MAX_FILE_BYTES } });
+  limits: { ...MULTIPART_FIELD_LIMITS, fields: 1, fieldSize: 25 * 1024 * 1024, files: 1000, fileSize: MAX_ATTACHMENT_BYTES } });
 app.get('/api/notes/encryption-capabilities', requireAuth, (_req, res) => res.json({ version: 1, removal: 'atomic-multipart-v1' }));
 
 require('./encrypted-note-removal').registerEncryptedNoteRemoval(app, {
@@ -5737,7 +5737,9 @@ require('./encrypted-note-removal').registerEncryptedNoteRemoval(app, {
 
 // ─── Attachment Endpoints ──────────────────────────────────────────────────
 
-app.post('/api/notes/:noteId/attachments', requireAuth, uploadAttachment.single('file'), asyncRoute(async (req, res) => {
+// Fork tech-kev (SOF-31): Anhänge bis 5 GiB dürfen länger als die üblichen fünf
+// Minuten brauchen, solange Daten fließen (siehe request-deadlines.js).
+app.post('/api/notes/:noteId/attachments', requireAuth, allowLargeUpload, uploadAttachment.single('file'), asyncRoute(async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'File is required.' });
   try {
     await assertWithinStorageQuota();

@@ -166,10 +166,11 @@ test('the server applies the request limit first, and the upload limit only to l
   const removal = fs.readFileSync(require.resolve('./encrypted-note-removal.js'), 'utf8');
   assert.ok(removal.indexOf('allowLargeUpload(req, res)') > removal.indexOf('Only the note owner can remove encryption in Kept.'), 'removal: after the owner check');
   assert.ok(removal.indexOf('allowLargeUpload(req, res)') < removal.indexOf("uploadAttachment.array('files'"));
-  // Single files fit in the ordinary limit: images and attachments don't get the long one.
+  // Images fit in the ordinary limit. Fork tech-kev (SOF-31): attachments of up
+  // to 5 GiB get the long limit after sign-in.
   assert.ok(source.includes("app.post('/api/uploads/images', requireAuth, upload.single('image')"));
-  assert.ok(source.includes("app.post('/api/notes/:noteId/attachments', requireAuth, uploadAttachment.single('file')"));
-  assert.equal(source.match(/allowLargeUpload/g).length, 4, 'only Takeout, restore and encryption removal get the long limit');
+  assert.ok(source.includes("app.post('/api/notes/:noteId/attachments', requireAuth, allowLargeUpload, uploadAttachment.single('file')"));
+  assert.equal(source.match(/allowLargeUpload/g).length, 5, 'only Takeout, restore, encryption removal and attachments get the long limit');
 });
 
 test('an interrupted Takeout upload is explained in one log line', { timeout: 60000 }, async t => {

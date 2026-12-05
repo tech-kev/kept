@@ -1,7 +1,7 @@
 import { cleanCodeBlocks, codeBlockHtml, codeText, pastedCodeCandidate } from '../../utils/code-blocks';
 import { CodeHighlightService } from '../../services/code-highlight.service';
 import { uiLocale, uiWeekdays, uiPlural, uiText, uiTimepickerLabels } from 'src/app/i18n/messages';
-import { MAX_FILE_BYTES, isNoteImageFile } from '../../utils/note-images';
+import { MAX_ATTACHMENT_BYTES, MAX_FILE_BYTES, isNoteImageFile } from '../../utils/note-images';
 import { newChecklistItemId } from '../../../../shared/checklist-merge';
 import { createNoteHtmlContainer, hasJoinedNoteUrls, sanitizeNoteHtml } from '../../utils/note-html';
 import { checklistBodyParts, serializeChecklistBody, checklistId, DEFAULT_CHECKLIST_ID, type ChecklistBodyPart } from '../../utils/checklist-placement';
@@ -1978,9 +1978,9 @@ export class InputComponent implements OnInit {
       this.showAttachmentMessage('That file type is not supported.')
       return
     }
-    const oversized = files.find(file => file.size > MAX_FILE_BYTES)
+    const oversized = files.find(file => file.size > MAX_ATTACHMENT_BYTES)
     if (oversized) {
-      this.showAttachmentMessage('Attachments must be 100 MiB or smaller.')
+      this.showAttachmentMessage('Attachments must be 5 GiB or smaller.')
       return
     }
 

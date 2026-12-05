@@ -1,6 +1,8 @@
 import uploadLimits from '../../../shared/upload-limits.json';
 
 export const MAX_FILE_BYTES = uploadLimits.maxFileBytes;
+// Fork tech-kev (SOF-31): Anhänge dürfen größer sein als Fotos.
+export const MAX_ATTACHMENT_BYTES = uploadLimits.maxAttachmentBytes;
 const SUPPORTED_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 const PHOTO_EXTENSIONS = /\.(?:png|jpe?g|gif|webp|heic|heif|avif)$/i;
 

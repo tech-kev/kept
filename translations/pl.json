@@ -584,7 +584,7 @@
     "note_lock.re_enter_the_passcode": "Wprowadź ponownie kod dostępu.",
     "note_lock.those_passcodes_did_not_match": "Te kody dostępu nie są zgodne.",
     "notes.another_user": "inny użytkownik",
-    "notes.attachments_must_be_100_mib_or_smaller": "Załączniki muszą mieć rozmiar 100 MiB lub mniejszy.",
+    "notes.attachments_must_be_100_mib_or_smaller": "Załączniki muszą mieć rozmiar 5 GiB lub mniejszy.",
     "notes.connect_to_a_server_to_share_notes": "Połącz się z serwerem, aby udostępniać notatki.",
     "notes.could_not_archive_this_note_please_try_again": "Nie można zarchiwizować tej notatki. Spróbuj ponownie.",
     "notes.could_not_move_this_note_to_the_binder_please_try_again": "Nie można przenieść tej notatki do segregatora. Spróbuj ponownie.",
