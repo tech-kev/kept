@@ -1,0 +1,473 @@
+# Fork-eigener Workflow (tech-kev/kept): hält "main" als Spiegel von
+# ericerkz/kept@master aktuell und bietet neue Upstream-Änderungen als PR nach
+# "tech-kev" an. Bei Konflikten entsteht stattdessen ein Issue.
+# Details: FORK.md
+name: upstream-sync
+
+on:
+  schedule:
+    # Montag 04:23 UTC (05:23 MEZ / 06:23 MESZ)
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Nur prüfen (nichts pushen, keine PRs/Issues, Ergebnis in der Zusammenfassung)
+        type: boolean
+        default: false
+      target_branch:
+        description: Zielbranch für den Test-Merge (nur zum Testen ändern)
+        type: string
+        default: tech-kev
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: ericerkz/kept
+  UPSTREAM_BRANCH: master
+  MIRROR_BRANCH: main
+  TARGET_BRANCH: ${{ inputs.target_branch || 'tech-kev' }}
+  DRY_RUN: ${{ inputs.dry_run == true }}
+  CONFLICT_LABEL: upstream-conflict
+  SYNC_LABEL: upstream-sync
+  FAILED_LABEL: upstream-sync-failed
+  # Workflows des Forks; alle anderen unter .github/workflows stammen von Upstream.
+  OWN_WORKFLOWS: build-image.yml upstream-sync.yml
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: read
+      actions: write
+    outputs:
+      result: ${{ steps.merge.outputs.result }}
+      branch: ${{ steps.merge.outputs.branch }}
+    steps:
+      - name: Checkout ${{ env.TARGET_BRANCH }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
+          fetch-depth: 0
+
+      - name: Vorbereiten
+        run: |
+          set -euo pipefail
+          if [ "$TARGET_BRANCH" = "$MIRROR_BRANCH" ]; then
+            echo "::error::Zielbranch darf nicht der Spiegel-Branch $MIRROR_BRANCH sein."
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream "https://github.com/$UPSTREAM_REPO.git"
+          git fetch --no-tags upstream "+refs/heads/$UPSTREAM_BRANCH:refs/remotes/upstream/$UPSTREAM_BRANCH"
+          # Upstream-Tags getrennt ablegen, um neue Releases zu erkennen.
+          git fetch --no-tags upstream '+refs/tags/*:refs/upstream-tags/*'
+          mkdir -p "$RUNNER_TEMP/report"
+
+          cat > "$RUNNER_TEMP/sync-lib.sh" <<'LIB'
+          # Entschärft @ und #, damit im Fork niemand erwähnt wird und keine
+          # falschen Issue-Verweise entstehen. Backticks brechen Markdown.
+          sanitize() { sed -e 's/[@#]/&\xe2\x80\x8b/g' -e "s/\`/'/g" <<<"$1"; }
+
+          # Markdown-Liste von Commits: commit_list <range> [pfade...]
+          commit_list() {
+            local range=$1 max=${MAX_COMMITS:-100} total
+            shift
+            total=$(git rev-list --count --no-merges "$range" -- "$@")
+            git log --no-merges --date=short -n "$max" \
+              --format='%H%x09%h%x09%ad%x09%an%x09%s' "$range" -- "$@" |
+            while IFS=$'\t' read -r sha short date author subject; do
+              printf -- '- [`%s`](https://github.com/%s/commit/%s) %s (%s, %s)\n' \
+                "$short" "$UPSTREAM_REPO" "$sha" "$(sanitize "$subject")" "$(sanitize "$author")" "$date"
+            done
+            if [ "$total" -gt "$max" ]; then echo "- … und $((total - max)) weitere"; fi
+            if [ "$total" -eq 0 ]; then echo "- (keine)"; fi
+          }
+
+          # Legt ein Issue mit dem Label an oder kommentiert das offene.
+          # Ist der Marker dort schon vorhanden, wurde dieser Stand bereits gemeldet.
+          # report_issue <label> <titel> <body-datei> <marker>
+          report_issue() {
+            local label=$1 title=$2 body=$3 marker=$4 number
+            if [ "$DRY_RUN" = true ]; then
+              { echo "### [Dry-Run] Issue mit Label \`$label\`: $title"; echo; cat "$body"; echo; } >> "$GITHUB_STEP_SUMMARY"
+              return 0
+            fi
+            number=$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')
+            if [ -n "$number" ]; then
+              if gh issue view "$number" --json body,comments --jq '[.body, .comments[].body] | join("\n")' | grep -qF -- "$marker"; then
+                echo "Issue #$number meldet diesen Stand bereits."
+                return 0
+              fi
+              gh issue comment "$number" --body-file "$body"
+              echo "Issue #$number kommentiert." >> "$GITHUB_STEP_SUMMARY"
+            else
+              gh issue create --title "$title" --label "$label" --body-file "$body" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          }
+
+          # Abschnitt über Workflow-Dateien, die Upstream mitbringt.
+          workflows_section() {
+            local up_sha=$1 files f
+            files=$(git ls-tree --name-only "$up_sha" .github/workflows/ 2>/dev/null || true)
+            echo "### Upstream-Workflows"
+            echo
+            local found=false
+            for f in $files; do
+              case " $OWN_WORKFLOWS " in *" ${f##*/} "*) continue ;; esac
+              found=true
+              echo "- \`$f\` kommt von Upstream. Sobald die Datei im Fork liegt, deaktiviert der nächste Lauf von upstream-sync sie per \`gh workflow disable\`."
+            done
+            if [ -s "$RUNNER_TEMP/report/disabled.md" ]; then cat "$RUNNER_TEMP/report/disabled.md"; found=true; fi
+            if [ "$found" = false ]; then echo "Keine."; fi
+            echo
+          }
+          LIB
+
+      - name: Fremde Workflows deaktivieren
+        run: |
+          set -euo pipefail
+          # Workflows mit fremdem Pfad (z. B. von Upstream mitgebracht) dürfen im Fork nicht laufen.
+          gh api "repos/$GH_REPO/actions/workflows" --paginate \
+            --jq '.workflows[] | select(.state == "active") | [.id, .path] | @tsv' |
+          while IFS=$'\t' read -r id path; do
+            case "$path" in .github/workflows/*) ;; *) continue ;; esac
+            case " $OWN_WORKFLOWS " in *" ${path##*/} "*) continue ;; esac
+            if [ "$DRY_RUN" = true ]; then
+              echo "- \`$path\` würde deaktiviert (Dry-Run)."
+            elif gh workflow disable "$id"; then
+              echo "- \`$path\` wurde im Fork deaktiviert."
+            else
+              echo "- \`$path\` konnte nicht deaktiviert werden, bitte manuell: \`gh workflow disable ${path##*/} -R $GH_REPO\`"
+            fi
+          done > "$RUNNER_TEMP/report/disabled.md"
+          cat "$RUNNER_TEMP/report/disabled.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Spiegel ${{ env.MIRROR_BRANCH }} per Fast-Forward aktualisieren
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/sync-lib.sh"
+          git fetch --no-tags origin "+refs/heads/$MIRROR_BRANCH:refs/remotes/origin/$MIRROR_BRANCH"
+          main_sha=$(git rev-parse "origin/$MIRROR_BRANCH")
+          up_sha=$(git rev-parse "upstream/$UPSTREAM_BRANCH")
+          body="$RUNNER_TEMP/report/mirror-issue.md"
+          reason=""
+
+          if [ "$main_sha" = "$up_sha" ]; then
+            echo "\`$MIRROR_BRANCH\` ist aktuell (\`${up_sha:0:7}\`)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          elif git merge-base --is-ancestor "$main_sha" "$up_sha"; then
+            if [ "$DRY_RUN" = true ]; then
+              echo "[Dry-Run] \`$MIRROR_BRANCH\` würde per Fast-Forward auf \`${up_sha:0:7}\` gesetzt." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if git push origin "$up_sha:refs/heads/$MIRROR_BRANCH" 2> "$RUNNER_TEMP/push.err"; then
+              echo "\`$MIRROR_BRANCH\` per Fast-Forward auf \`${up_sha:0:7}\` gebracht." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/push.err" >&2
+            reason="Der Fast-Forward-Push wurde abgelehnt:"$'\n\n```\n'"$(grep -v '^To ' "$RUNNER_TEMP/push.err" | tail -n 20)"$'\n```'
+            if grep -q 'workflow' "$RUNNER_TEMP/push.err"; then
+              reason+=$'\n\n'"Upstream hat Dateien unter \`.github/workflows\` geändert. Das \`GITHUB_TOKEN\` darf solche Dateien nicht pushen, deshalb ist ein manueller Push nötig."
+            fi
+          else
+            reason="\`$MIRROR_BRANCH\` (\`${main_sha:0:7}\`) ist kein Vorgänger von \`upstream/$UPSTREAM_BRANCH\` (\`${up_sha:0:7}\`). Entweder enthält \`$MIRROR_BRANCH\` eigene Commits oder Upstream hat die Historie umgeschrieben. Ein Fast-Forward ist nicht möglich, Force-Push macht der Workflow nicht."
+          fi
+
+          {
+            echo "<!-- upstream-sync: mirror $up_sha -->"
+            echo "Der Spiegel-Branch \`$MIRROR_BRANCH\` konnte nicht automatisch auf \`$UPSTREAM_REPO@$UPSTREAM_BRANCH\` (\`${up_sha:0:7}\`) gebracht werden."
+            echo
+            echo "### Grund"
+            echo
+            echo "$reason"
+            echo
+            echo "### Manuell lösen"
+            echo
+            echo '```bash'
+            echo "cd ~/projekte/kept"
+            echo "git fetch upstream"
+            echo "git switch $MIRROR_BRANCH"
+            echo "git merge --ff-only upstream/$UPSTREAM_BRANCH"
+            echo "git push origin $MIRROR_BRANCH"
+            echo "gh workflow run upstream-sync.yml -R $GH_REPO   # deaktiviert neu mitgebrachte Upstream-Workflows"
+            echo '```'
+            echo
+            echo "Schlägt \`--ff-only\` fehl, ist \`$MIRROR_BRANCH\` von Upstream abgewichen. Dann prüfen, woher die zusätzlichen Commits stammen (\`git log upstream/$UPSTREAM_BRANCH..$MIRROR_BRANCH\`), bevor etwas überschrieben wird."
+            echo "Upstream-Workflows filtern meist auf \`$UPSTREAM_BRANCH\` und starten deshalb beim Push auf \`$MIRROR_BRANCH\` nicht. Trotzdem nach dem Push unter Actions nachsehen."
+            echo
+            workflows_section "$up_sha"
+            echo "[Workflow-Lauf]($RUN_URL)"
+          } > "$body"
+          report_issue "$FAILED_LABEL" "Upstream-Sync: Spiegel-Branch $MIRROR_BRANCH braucht manuellen Eingriff" "$body" "upstream-sync: mirror $up_sha"
+          echo "::warning::Spiegel-Branch $MIRROR_BRANCH nicht aktualisiert, siehe Issue."
+
+      - name: Upstream testweise in ${{ env.TARGET_BRANCH }} mergen
+        id: merge
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/sync-lib.sh"
+          report="$RUNNER_TEMP/report"
+          target_sha=$(git rev-parse HEAD)
+          up_sha=$(git rev-parse "upstream/$UPSTREAM_BRANCH")
+          up_short=${up_sha:0:7}
+          today=$(date -u +%F)
+          range="HEAD..$up_sha"
+          new_count=$(git rev-list --count "$range")
+
+          # c) Nichts Neues: still beenden.
+          if [ "$new_count" -eq 0 ]; then
+            echo "result=none" >> "$GITHUB_OUTPUT"
+            echo "Keine neuen Upstream-Commits für \`$TARGET_BRANCH\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          existing=$(gh pr list --state open --label "$SYNC_LABEL" --base "$TARGET_BRANCH" --json number,body \
+            --jq "[.[] | select(.body | contains(\"upstream-sha: $up_sha\"))][0].number // empty")
+          if [ -n "$existing" ]; then
+            echo "result=none" >> "$GITHUB_OUTPUT"
+            echo "Upstream-Stand \`$up_short\` liegt bereits als PR #$existing vor." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Neue Upstream-Releases: Tags, die in Upstream, aber noch nicht im Zielbranch sind.
+          {
+            echo "### Neue Upstream-Releases"
+            echo
+            found=false
+            for tag in $(git for-each-ref --sort=creatordate --format='%(refname:strip=2)' refs/upstream-tags/); do
+              commit=$(git rev-parse "refs/upstream-tags/$tag^{commit}")
+              git merge-base --is-ancestor "$commit" "$up_sha" || continue
+              git merge-base --is-ancestor "$commit" HEAD && continue
+              found=true
+              if release=$(gh release view "$tag" -R "$UPSTREAM_REPO" --json name,url,publishedAt \
+                  --jq '"[\(.name)](\(.url)) (\(.publishedAt[0:10]))"' 2>/dev/null); then
+                echo "- $(sanitize "$release")"
+              else
+                echo "- Tag \`$tag\` (ohne Release)"
+              fi
+            done
+            if [ "$found" = false ]; then echo "Keine."; fi
+            echo
+          } > "$report/releases.md"
+          {
+            echo "### Neue Upstream-Commits ($new_count)"
+            echo
+            commit_list "$range"
+            echo
+          } > "$report/commits.md"
+          workflows_section "$up_sha" > "$report/workflows.md"
+
+          if git merge --no-ff --no-edit -m "Merge $UPSTREAM_REPO@$UPSTREAM_BRANCH ($up_short) in $TARGET_BRANCH" "$up_sha" > "$RUNNER_TEMP/merge.log" 2>&1; then
+            merged=true
+          else
+            merged=false
+            conflicts=$(git diff --name-only --diff-filter=U)
+            git merge --abort 2>/dev/null || true
+          fi
+
+          if [ "$merged" = false ] && [ -z "$conflicts" ]; then
+            # Merge aus anderem Grund gescheitert (z. B. "unrelated histories").
+            cat "$RUNNER_TEMP/merge.log" >&2
+            {
+              echo "<!-- upstream-sync: merge-error $up_sha $target_sha -->"
+              echo "Der Test-Merge von \`$UPSTREAM_REPO@$UPSTREAM_BRANCH\` (\`$up_short\`) in \`$TARGET_BRANCH\` ist ohne Konflikt-Dateien gescheitert:"
+              echo
+              echo '```'
+              tail -n 20 "$RUNNER_TEMP/merge.log"
+              echo '```'
+              echo
+              echo "[Workflow-Lauf]($RUN_URL)"
+            } > "$report/error-issue.md"
+            report_issue "$FAILED_LABEL" "Upstream-Sync: Test-Merge gescheitert" "$report/error-issue.md" "upstream-sync: merge-error $up_sha $target_sha"
+            echo "result=error" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+          # b) Konflikte: nichts pushen, Issue anlegen oder kommentieren.
+          if [ "$merged" = false ]; then
+            branch="sync/upstream-$today"
+            base=$(git merge-base HEAD "$up_sha")
+            mapfile -t files <<<"$conflicts"
+            {
+              echo "<!-- upstream-sync: conflict $up_sha $target_sha -->"
+              echo "Der Test-Merge von [\`$UPSTREAM_REPO@$UPSTREAM_BRANCH\`](https://github.com/$UPSTREAM_REPO/tree/$UPSTREAM_BRANCH) (\`$up_short\`) in \`$TARGET_BRANCH\` (\`${target_sha:0:7}\`) hat Konflikte. Es wurde nichts gepusht."
+              echo
+              echo "### Dateien mit Konflikten"
+              echo
+              printf -- '- `%s`\n' "${files[@]}"
+              echo
+              echo "### Betroffene Upstream-Commits"
+              echo
+              commit_list "$range" "${files[@]}"
+              echo
+              echo "### Eigene Commits in \`$TARGET_BRANCH\`, die diese Dateien ändern"
+              echo
+              git log --no-merges --date=short --format='- `%h` %s (%ad)' "$base..HEAD" -- "${files[@]}" | sed -e 's/[@#]/&\xe2\x80\x8b/g'
+              echo
+              echo "### Lokal lösen"
+              echo
+              echo '```bash'
+              echo "cd ~/projekte/kept"
+              echo "git fetch origin && git fetch upstream"
+              echo "git switch $TARGET_BRANCH && git pull --ff-only"
+              echo "git switch -c $branch"
+              echo "git merge upstream/$UPSTREAM_BRANCH"
+              echo "# Konflikte lösen, dann:"
+              echo "git add ${files[*]}"
+              echo "git commit --no-edit"
+              echo "git push -u origin $branch"
+              echo "gh workflow run build-image.yml -R $GH_REPO --ref $branch   # Test-Build ohne Push"
+              echo "gh pr create -R $GH_REPO --base $TARGET_BRANCH --head $branch --label $SYNC_LABEL --title \"Upstream-Sync $today (Konflikte gelöst)\" --body \"Schließt das Konflikt-Issue.\""
+              echo '```'
+              echo
+              echo "Den PR mit **Merge-Commit** zusammenführen (kein Squash/Rebase), sonst kommen die Konflikte beim nächsten Sync wieder. Danach dieses Issue schließen."
+              echo
+              cat "$report/releases.md"
+              echo "<details><summary>Alle neuen Upstream-Commits ($new_count)</summary>"
+              echo
+              commit_list "$range"
+              echo
+              echo "</details>"
+              echo
+              cat "$report/workflows.md"
+              echo "[Workflow-Lauf]($RUN_URL)"
+            } > "$report/conflict-issue.md"
+            report_issue "$CONFLICT_LABEL" "Upstream-Sync: Merge-Konflikte mit $UPSTREAM_REPO ($today)" "$report/conflict-issue.md" "upstream-sync: conflict $up_sha $target_sha"
+            echo "result=conflict" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # a) Sauber: Sync-Branch pushen, PR folgt nach dem Build-Test.
+          branch="sync/upstream-$today"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            branch="$branch-$GITHUB_RUN_NUMBER"
+          fi
+          {
+            echo "<!-- upstream-sha: $up_sha -->"
+            echo "Automatischer Upstream-Sync: **$new_count** neue Commits aus [\`$UPSTREAM_REPO@$UPSTREAM_BRANCH\`](https://github.com/$UPSTREAM_REPO/tree/$UPSTREAM_BRANCH) (Stand [\`$up_short\`](https://github.com/$UPSTREAM_REPO/commit/$up_sha)), konfliktfrei in \`$TARGET_BRANCH\` gemergt."
+            echo
+            echo "### Build-Test"
+            echo
+            echo "@@BUILD_STATUS@@"
+            echo
+            echo "Mit **Merge-Commit** zusammenführen (kein Squash/Rebase), damit die Upstream-Historie erhalten bleibt. Nach dem Merge baut build-image das neue Image (\`latest\`)."
+            echo
+            cat "$report/releases.md" "$report/commits.md" "$report/workflows.md"
+            echo "[Sync-Lauf]($RUN_URL)"
+          } > "$report/pr-body.md"
+          echo "Upstream-Sync $today: $new_count neue Commits von $UPSTREAM_REPO ($up_short)" > "$report/pr-title.txt"
+
+          if [ "$DRY_RUN" = true ]; then
+            { echo "### [Dry-Run] PR von \`$branch\` nach \`$TARGET_BRANCH\`"; echo; cat "$report/pr-body.md"; } >> "$GITHUB_STEP_SUMMARY"
+            echo "result=dry-run-clean" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! git push origin "HEAD:refs/heads/$branch" 2> "$RUNNER_TEMP/push.err"; then
+            cat "$RUNNER_TEMP/push.err" >&2
+            {
+              echo "<!-- upstream-sync: push $up_sha $target_sha -->"
+              echo "Der Test-Merge von \`$UPSTREAM_REPO@$UPSTREAM_BRANCH\` (\`$up_short\`) in \`$TARGET_BRANCH\` war konfliktfrei, aber der Push von \`$branch\` wurde abgelehnt:"
+              echo
+              echo '```'
+              grep -v '^To ' "$RUNNER_TEMP/push.err" | tail -n 20
+              echo '```'
+              echo
+              if grep -q 'workflow' "$RUNNER_TEMP/push.err"; then
+                echo "Upstream ändert Dateien unter \`.github/workflows\`, die das \`GITHUB_TOKEN\` nicht pushen darf."
+                echo
+              fi
+              echo "### Manuell lösen"
+              echo
+              echo '```bash'
+              echo "cd ~/projekte/kept"
+              echo "git fetch origin && git fetch upstream"
+              echo "git switch $TARGET_BRANCH && git pull --ff-only"
+              echo "git switch -c $branch"
+              echo "git merge --no-edit upstream/$UPSTREAM_BRANCH"
+              echo "git push -u origin $branch"
+              echo "gh workflow run upstream-sync.yml -R $GH_REPO   # deaktiviert neu mitgebrachte Upstream-Workflows"
+              echo "gh workflow run build-image.yml -R $GH_REPO --ref $branch   # Test-Build ohne Push"
+              echo "gh pr create -R $GH_REPO --base $TARGET_BRANCH --head $branch --label $SYNC_LABEL --title \"Upstream-Sync $today\" --body \"Manueller Sync.\""
+              echo '```'
+              echo
+              cat "$report/workflows.md"
+              echo "[Workflow-Lauf]($RUN_URL)"
+            } > "$report/push-issue.md"
+            report_issue "$FAILED_LABEL" "Upstream-Sync: Sync-Branch konnte nicht gepusht werden" "$report/push-issue.md" "upstream-sync: push $up_sha $target_sha"
+            echo "result=error" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Sync-Branch \`$branch\` gepusht ($new_count neue Commits)." >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "result=clean"
+            echo "branch=$branch"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Bericht sichern
+        if: steps.merge.outputs.result == 'clean'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sync-report
+          path: ${{ runner.temp }}/report/
+          retention-days: 7
+
+  # Vom GITHUB_TOKEN erstellte PRs lösen keine Workflows aus. Deshalb läuft
+  # der Build-Test hier im Sync-Workflow, das Ergebnis landet im PR.
+  build-test:
+    needs: sync
+    if: needs.sync.outputs.result == 'clean'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-image.yml
+    with:
+      ref: ${{ needs.sync.outputs.branch }}
+      push: false
+
+  pull-request:
+    needs: [sync, build-test]
+    if: always() && needs.sync.outputs.result == 'clean'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Bericht laden
+        uses: actions/download-artifact@v8
+        with:
+          name: sync-report
+          path: report
+
+      - name: PR öffnen
+        env:
+          BRANCH: ${{ needs.sync.outputs.branch }}
+          BUILD_RESULT: ${{ needs.build-test.result }}
+        run: |
+          set -euo pipefail
+          case "$BUILD_RESULT" in
+            success) status="✅ Docker-Image baut erfolgreich (linux/amd64, ohne Push)." ;;
+            failure) status="❌ Docker-Build fehlgeschlagen. Vor dem Mergen den Sync-Lauf prüfen." ;;
+            *)       status="⚠️ Docker-Build: \`$BUILD_RESULT\`." ;;
+          esac
+          body=$(<report/pr-body.md)
+          printf '%s\n' "${body/@@BUILD_STATUS@@/$status [Sync-Lauf]($RUN_URL)}" > pr-body.md
+          url=$(gh pr create --base "$TARGET_BRANCH" --head "$BRANCH" --label "$SYNC_LABEL" \
+            --title "$(<report/pr-title.txt)" --body-file pr-body.md)
+          number=${url##*/}
+          echo "PR geöffnet: $url" >> "$GITHUB_STEP_SUMMARY"
+          # Ältere Sync-PRs sind durch den neuen überholt.
+          gh pr list --state open --label "$SYNC_LABEL" --base "$TARGET_BRANCH" --json number \
+            --jq ".[] | select(.number != $number) | .number" |
+          while read -r old; do
+            gh pr close "$old" --comment "Ersetzt durch #$number (neuerer Upstream-Stand)."
+          done

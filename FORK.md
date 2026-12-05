@@ -1,0 +1,177 @@
+# Fork tech-kev/kept
+
+Dieser Fork von [ericerkz/kept](https://github.com/ericerkz/kept) dient dazu,
+Kept im Homelab selbst zu betreiben: eigenes Docker-Image aus diesem Repo,
+automatischer Abgleich mit Upstream und Deployment über Portainer auf OMV
+(`192.168.0.204`).
+
+Grundsatz: **Keine Upstream-Datei wird geändert.** Alles Fork-Eigene liegt in
+neuen Dateien, damit Upstream-Merges konfliktfrei bleiben:
+
+| Datei | Zweck |
+|---|---|
+| `.github/workflows/build-image.yml` | baut und veröffentlicht `ghcr.io/tech-kev/kept` |
+| `.github/workflows/upstream-sync.yml` | wöchentlicher Abgleich mit Upstream |
+| `deploy/portainer/docker-compose.yml` | Stack-Definition für Portainer |
+| `FORK.md` | diese Beschreibung |
+
+Bisher musste keine bestehende Datei angepasst werden. Falls das später nötig
+wird, gehört die Begründung in diesen Abschnitt.
+
+## Branch-Modell
+
+| Branch | Inhalt |
+|---|---|
+| `main` | unveränderter Spiegel von `ericerkz/kept@master` (Upstream heißt `master`, hier `main`). Hier wird nie committet. |
+| `tech-kev` | Arbeitsbranch und Default-Branch des Forks: `main` plus die Fork-Dateien und eventuelle eigene Änderungen. Aus diesem Branch wird das Image gebaut. |
+| `sync/upstream-<datum>` | vom Sync-Workflow erzeugte Merge-Branches, Quelle der Sync-PRs |
+
+Lokales Setup:
+
+```bash
+git clone https://github.com/tech-kev/kept.git ~/projekte/kept
+cd ~/projekte/kept
+git remote add upstream https://github.com/ericerkz/kept.git
+git fetch upstream
+```
+
+## Upstream-Sync
+
+Workflow `upstream-sync` läuft jeden Montag um 04:23 UTC und lässt sich unter
+Actions oder per `gh workflow run upstream-sync.yml -R tech-kev/kept` manuell
+starten.
+
+1. **Fremde Workflows deaktivieren:** Jeder aktive Workflow im Fork, der nicht
+   `build-image.yml` oder `upstream-sync.yml` ist, wird per
+   `gh workflow disable` abgeschaltet. Upstream hat derzeit keine Workflows.
+   Falls später welche dazukommen, laufen sie im Fork so nicht mit.
+2. **Spiegel aktualisieren:** `main` wird per Fast-Forward auf
+   `upstream/master` gesetzt und gepusht. Klappt das nicht, legt der Workflow
+   ein Issue mit Label `upstream-sync-failed` an, mit Grund und Befehlen zum
+   manuellen Nachziehen. Typischer Fall: Upstream ändert Dateien unter
+   `.github/workflows`, und das `GITHUB_TOKEN` darf solche Dateien nicht
+   pushen.
+3. **Test-Merge von `upstream/master` in `tech-kev`:**
+   - **Nichts Neues:** Der Workflow endet still. Das gilt auch, wenn derselbe
+     Upstream-Stand schon als offener Sync-PR vorliegt.
+   - **Sauber:** Branch `sync/upstream-<datum>` wird gepusht. Danach baut der
+     Workflow das Image daraus testweise ohne Push (Aufruf von `build-image`
+     per `workflow_call`) und öffnet einen PR nach `tech-kev`. Der PR enthält
+     das Build-Ergebnis, die neuen Upstream-Commits und neue Releases. Ältere
+     offene Sync-PRs werden mit Verweis auf den neuen geschlossen.
+     Der Build-Test läuft im Sync-Workflow selbst, weil PRs, die das
+     `GITHUB_TOKEN` öffnet, keine weiteren Workflows auslösen.
+   - **Konflikte:** Es wird nichts gepusht. Der Workflow öffnet ein Issue mit
+     Label `upstream-conflict`, das die Konfliktdateien, die betroffenen
+     Upstream-Commits, die eigenen Commits auf diesen Dateien und die Befehle
+     zum Lösen enthält. Ist bereits ein solches Issue offen, wird es
+     kommentiert. Ein unveränderter Stand wird nicht doppelt gemeldet.
+   - Scheitert der Push des Sync-Branches, entsteht ein Issue mit Label
+     `upstream-sync-failed`.
+
+Sync-PRs immer mit **Merge-Commit** zusammenführen. Squash- und Rebase-Merge
+sind im Fork deshalb abgeschaltet. Nach dem Merge baut `build-image` automatisch
+das neue `latest`-Image.
+
+Zum Testen hat der Workflow zwei Eingaben: `dry_run` prüft alles, pusht nichts,
+legt keine PRs oder Issues an und schreibt das Ergebnis in die
+Job-Zusammenfassung. `target_branch` ersetzt `tech-kev` als Ziel des
+Test-Merges.
+
+### Konflikte lokal lösen
+
+Das Konflikt-Issue enthält die Befehle mit dem passenden Datum. Allgemein:
+
+```bash
+cd ~/projekte/kept
+git fetch origin && git fetch upstream
+git switch tech-kev && git pull --ff-only
+git switch -c sync/upstream-JJJJ-MM-TT
+git merge upstream/master
+# Konflikte lösen, dann:
+git add <dateien>
+git commit --no-edit
+git push -u origin sync/upstream-JJJJ-MM-TT
+gh workflow run build-image.yml -R tech-kev/kept --ref sync/upstream-JJJJ-MM-TT   # Test-Build ohne Push
+gh pr create -R tech-kev/kept --base tech-kev --head sync/upstream-JJJJ-MM-TT --label upstream-sync \
+  --title "Upstream-Sync JJJJ-MM-TT (Konflikte gelöst)" --body "Schließt das Konflikt-Issue."
+```
+
+PR mit Merge-Commit zusammenführen und das Issue schließen.
+
+Hängt `main` hinterher (Issue `upstream-sync-failed`):
+
+```bash
+git switch main
+git merge --ff-only upstream/master
+git push origin main
+gh workflow run upstream-sync.yml -R tech-kev/kept
+```
+
+Der erneute Sync-Lauf deaktiviert dabei neu mitgebrachte Upstream-Workflows.
+
+## Docker-Image
+
+Workflow `build-image` baut das `Dockerfile` aus dem Repo-Root für
+`linux/amd64`. Er nutzt nur das `GITHUB_TOKEN` (`packages: write`) und den
+Buildx-Cache von GitHub Actions.
+
+| Auslöser | Verhalten |
+|---|---|
+| Push auf `tech-kev` | bauen und nach ghcr.io pushen |
+| `workflow_dispatch` | auf `tech-kev` bauen und pushen, auf anderen Branches nur bauen |
+| `workflow_call` (von `upstream-sync`) | nur bauen, kein Push |
+
+Tags in `ghcr.io/tech-kev/kept`:
+
+- `latest`
+- `sha-<kurz-sha>`
+- `<upstream-version>-tk.<run-nummer>`, z. B. `1.9.9-tk.3`. Die Version stammt
+  aus der `package.json` von Upstream.
+
+## Deployment (Portainer auf OMV)
+
+- Stack `kept`, Repo `tech-kev/kept`, Branch `tech-kev`, Compose-Datei
+  `deploy/portainer/docker-compose.yml`
+- Erreichbar unter `http://192.168.0.204:20012`, nur im LAN. Port 20012 ist im
+  Port-Tracker (NocoDB „Portainerports“) auf `kept` reserviert.
+- Daten: `/srv/mergerfs/maindrive/AppData/kept` → `/app/data`. Der Entrypoint
+  des Images übergibt den Ordner an `PUID=1000`/`PGID=100` (kevin auf OMV).
+- Optionale Stack-Variable `KEPT_BASE_URL`, z. B. bei Betrieb hinter einem
+  Reverse Proxy. Bleibt sie leer, verhält sich Kept wie ohne `BASE_URL`.
+- Kein `KEPT_CORS_ALLOW_ALL`: Die nativen Apps sind laut Upstream-README auch
+  ohne diese Option zugelassen.
+
+**Redeploy** (neues Image ziehen, neuester Commit aus `tech-kev`):
+
+```bash
+~/scripts/deploy.sh kept https://github.com/tech-kev/kept 20012
+# mit Basis-URL:
+~/scripts/deploy.sh kept https://github.com/tech-kev/kept 20012 KEPT_BASE_URL=https://kept.example.com
+```
+
+Das Script übergibt dabei `HOST_PORT` und zieht das Image neu. Branch und
+Compose-Pfad behält Portainer aus der Stack-Konfiguration.
+
+**Neuanlage** (nur falls der Stack gelöscht wurde): `deploy.sh` legt neue Stacks
+fest mit `refs/heads/main` und `docker-compose.yml` an. Beides passt nicht zu
+diesem Fork, weil `main` der unveränderte Upstream-Spiegel ist. Den Stack daher
+einmalig mit Branch `refs/heads/tech-kev` und Compose-Pfad
+`deploy/portainer/docker-compose.yml` anlegen, per Portainer-UI (Stacks → Add
+stack → Repository) oder mit derselben API wie das Script
+(`POST /api/stacks/create/standalone/repository?endpointId=2`, Felder
+`RepositoryReferenceName` und `ComposeFile` entsprechend). Danach
+funktionieren Redeploys wieder über `deploy.sh`.
+
+## Lizenz und Kompatibilität
+
+- Kept steht unter **AGPL-3.0-only** (`LICENSE`, `LICENSING.md`), daran ändert
+  der Fork nichts. Nach AGPL §13 muss, wer eine geänderte Version über das
+  Netzwerk anbietet, deren Nutzern den Quelltext zugänglich machen. Dieser
+  öffentliche Fork erfüllt das. Eigene Änderungen deshalb immer hierher
+  pushen, bevor sie deployt werden.
+- Die nativen iOS- und Android-Apps aus den Stores sind Closed Source und
+  sprechen mit der Server-API. Eigene Änderungen am Server dürfen diese API
+  nicht brechen (Endpunkte, Auth, Sync-Format), sonst funktionieren die
+  Store-Apps mit diesem Server nicht mehr. Im Zweifel Server-Änderungen auf
+  Upstream-Stand lassen und nur in neuen Dateien ergänzen.
