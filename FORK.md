@@ -22,6 +22,7 @@ neuen Dateien, damit Upstream-Merges konfliktfrei bleiben:
 | Datei | Änderung | Grund | Entfernen, wenn |
 |---|---|---|---|
 | `src/app/components/input/input.component.ts` (Getter `noteTimestamps`) | `currentNoteId()` wird einmal vor dem `find` ermittelt statt für jedes Listenelement | Bei einer neuen Notiz durchsucht `currentNoteId()` selbst die ganze Notizliste. Der Getter lief dadurch quadratisch (bei ~11.650 Notizen rund 136 Mio. Vergleiche pro Render). Nach dem Takeout-Import blockierte das Anlegen einer Notiz den Browser minutenlang, gemessen 125 s am Stück, mit Fix unter 1 s. Seit Upstream 1.9.6, auch in der Android-App 1.9.9. | Upstream den Getter entsprechend korrigiert hat. Bei einem Merge-Konflikt an dieser Stelle die Upstream-Version nehmen und prüfen, ob `currentNoteId()` noch im Callback steht. |
+| `src/main.ts` | `provideZoneChangeDetection({ eventCoalescing: true, runCoalescing: true })` statt ohne Optionen | Ohne Coalescing löst jede IndexedDB-Anfrage beim Sync und beim Laden des lokalen Caches ein komplettes Neuzeichnen aus, bei ~11.650 Notizen tausendfach. Gemessen: Erst-Sync 640 s → 88 s, längste Blockade 180 s → 2,7 s; Neuladen 383 s → 17 s. Tab wurde vorher leer und reagierte nicht mehr. | Upstream Coalescing selbst aktiviert, auf zoneless umstellt oder die IndexedDB-Arbeit aus der Angular-Zone zieht. |
 
 ## Branch-Modell
 
