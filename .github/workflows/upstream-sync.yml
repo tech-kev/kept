@@ -33,7 +33,7 @@ env:
   SYNC_LABEL: upstream-sync
   FAILED_LABEL: upstream-sync-failed
   # Workflows des Forks; alle anderen unter .github/workflows stammen von Upstream.
-  OWN_WORKFLOWS: build-image.yml upstream-sync.yml
+  OWN_WORKFLOWS: build-image.yml upstream-sync.yml android-app.yml
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

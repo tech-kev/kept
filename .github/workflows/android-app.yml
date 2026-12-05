@@ -1,0 +1,104 @@
+# Fork-eigener Workflow (tech-kev/kept): baut die Android-App aus apps/android
+# samt dem Angular-Frontend dieses Repos und veröffentlicht eine signierte APK
+# als Release "android-latest". Details: apps/android/README.md
+name: android-app
+
+on:
+  push:
+    branches: [tech-kev, android-app]
+    paths:
+      - 'apps/android/**'
+      - 'src/**'
+      - 'shared/**'
+      - 'translations/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'angular.json'
+      - '.github/workflows/android-app.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: android-app-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/android/package-lock.json
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Abhängigkeiten installieren
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --no-audit --no-fund --prefix apps/android
+
+      - name: Frontend bauen und in die App übernehmen
+        working-directory: apps/android
+        run: |
+          node scripts/prepare-web.mjs --build
+          npx cap sync android
+
+      - name: Signierschlüssel bereitstellen
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEPT_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret KEPT_ANDROID_KEYSTORE_BASE64 fehlt"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEPT_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Tests und Release-APK
+        working-directory: apps/android/android
+        env:
+          KEPT_VERSION_CODE: ${{ github.run_number }}
+          KEPT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEPT_KEYSTORE_PASSWORD }}
+          KEPT_KEY_ALIAS: ${{ secrets.ANDROID_KEPT_KEY_ALIAS }}
+          KEPT_KEY_PASSWORD: ${{ secrets.ANDROID_KEPT_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+      - name: APK benennen
+        id: apk
+        run: |
+          version=$(node -p "require('./package.json').version")
+          name="kept-android-${version}-tk.${GITHUB_RUN_NUMBER}.apk"
+          cp apps/android/android/app/build/outputs/apk/release/app-release.apk "$name"
+          echo "file=$name" >> "$GITHUB_OUTPUT"
+          echo "version=${version}-tk.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.apk.outputs.file }}
+          path: ${{ steps.apk.outputs.file }}
+          retention-days: 30
+
+      # Ein festes Release, dessen APK bei jedem Build ersetzt wird: zum Herunterladen am Handy.
+      - name: Release android-latest aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ steps.apk.outputs.file }}
+          VERSION: ${{ steps.apk.outputs.version }}
+        run: |
+          notes="Android-App ${VERSION} aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Installation: APK am Handy öffnen."
+          # Neu anlegen, damit der Tag auf den gebauten Commit zeigt.
+          gh release delete android-latest --cleanup-tag --yes 2>/dev/null || true
+          gh release create android-latest "$FILE" --title "Kept Android ${VERSION}" --notes "$notes" --target "$GITHUB_SHA" --prerelease

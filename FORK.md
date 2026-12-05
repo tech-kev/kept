@@ -13,6 +13,8 @@ neuen Dateien, damit Upstream-Merges konfliktfrei bleiben:
 | `.github/workflows/build-image.yml` | baut und veröffentlicht `ghcr.io/tech-kev/kept` |
 | `.github/workflows/upstream-sync.yml` | wöchentlicher Abgleich mit Upstream |
 | `deploy/portainer/docker-compose.yml` | Stack-Definition für Portainer |
+| `apps/android/` | eigene Android-App (Capacitor + Kotlin), siehe `apps/android/README.md` |
+| `.github/workflows/android-app.yml` | baut die signierte APK, Release `android-latest` |
 | `FORK.md` | diese Beschreibung |
 
 Bisher musste keine bestehende Datei angepasst werden. Falls das später nötig
@@ -42,7 +44,7 @@ Actions oder per `gh workflow run upstream-sync.yml -R tech-kev/kept` manuell
 starten.
 
 1. **Fremde Workflows deaktivieren:** Jeder aktive Workflow im Fork, der nicht
-   `build-image.yml` oder `upstream-sync.yml` ist, wird per
+   `build-image.yml`, `upstream-sync.yml` oder `android-app.yml` ist, wird per
    `gh workflow disable` abgeschaltet. Upstream hat derzeit keine Workflows.
    Falls später welche dazukommen, laufen sie im Fork so nicht mit.
 2. **Spiegel aktualisieren:** `main` wird per Fast-Forward auf

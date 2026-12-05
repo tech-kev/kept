@@ -129,35 +129,36 @@
 
   var UNSENT = 0, OPENED = 1, HEADERS_RECEIVED = 2, LOADING = 3, DONE = 4;
 
-  function BridgedXHR() {
-    var target = new EventTarget();
-    this._target = target;
-    this.upload = new EventTarget();
-    this.readyState = UNSENT;
-    this.status = 0;
-    this.statusText = '';
-    this.response = null;
-    this.responseText = '';
-    this.responseURL = '';
-    this.responseType = '';
-    this.timeout = 0;
-    this.withCredentials = false;
-    this._headers = {};
-    this._responseHeaders = {};
-    this._real = null;
-    this._aborted = false;
-  }
+  // Echte EventTarget-Unterklasse: Zone.js (Angular) ruft die nativen
+  // addEventListener/removeEventListener direkt auf der Instanz auf.
+  class BridgedXHR extends EventTarget {
+    constructor() {
+      super();
+      this.upload = new EventTarget();
+      this.readyState = UNSENT;
+      this.status = 0;
+      this.statusText = '';
+      this.response = null;
+      this.responseText = '';
+      this.responseURL = '';
+      this.responseType = '';
+      this.timeout = 0;
+      this.withCredentials = false;
+      this._headers = {};
+      this._responseHeaders = {};
+      this._real = null;
+      this._aborted = false;
+    }
 
-  BridgedXHR.prototype = {
-    UNSENT: UNSENT, OPENED: OPENED, HEADERS_RECEIVED: HEADERS_RECEIVED, LOADING: LOADING, DONE: DONE,
-
-    addEventListener: function (type, listener, options) { this._target.addEventListener(type, listener, options); },
-    removeEventListener: function (type, listener, options) { this._target.removeEventListener(type, listener, options); },
-    dispatchEvent: function (event) {
+    dispatchEvent(event) {
       var handler = this['on' + event.type];
       if (typeof handler === 'function') handler.call(this, event);
-      return this._target.dispatchEvent(event);
-    },
+      return super.dispatchEvent(event);
+    }
+  }
+
+  Object.assign(BridgedXHR.prototype, {
+    UNSENT: UNSENT, OPENED: OPENED, HEADERS_RECEIVED: HEADERS_RECEIVED, LOADING: LOADING, DONE: DONE,
 
     _emit: function (type, loaded, total) {
       var event = typeof ProgressEvent === 'function'
@@ -334,7 +335,7 @@
       this._emit('load', bytes.length, bytes.length);
       this._emit('loadend', bytes.length, bytes.length);
     }
-  };
+  });
 
   BridgedXHR.UNSENT = UNSENT;
   BridgedXHR.OPENED = OPENED;

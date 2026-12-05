@@ -1,0 +1,97 @@
+# Kept für Android (tech-kev)
+
+Eigene Android-App für den Fork `tech-kev/kept`. Die Oberfläche ist das
+Angular-Frontend aus diesem Repo, eingebettet in eine Capacitor-Hülle. Alles,
+was der Browser nicht kann, steckt in nativem Kotlin-Code unter
+`android/app/src/main/java/de/techkev/kept/`.
+
+Die native Schicht ist eine eigene Neuimplementierung. Sie erfüllt dieselben
+Plugin-Schnittstellen, die das Frontend von der offiziellen Kept-App erwartet
+(`registerPlugin('Kept…')` in `src/app`). Das Frontend läuft deshalb ohne
+Änderungen in vollem Umfang.
+
+## Funktionen
+
+| Bereich | Was die App kann |
+|---|---|
+| Server | Server-Adresse einrichten, HTTP im Heimnetz nach Rückfrage, eigene CAs (Nutzerzertifikate) |
+| Nur auf dem Gerät | Notizen ohne Server, vollständige Sicherung und Wiederherstellung, späterer Umzug auf einen Server (Anmeldung per Passwort, 2FA oder SSO) |
+| Erinnerungen | minutengenaue Wecker (auch wiederkehrend, gleiche Regeln wie der Server), Nachholen verpasster Termine, Benachrichtigungen bleiben nach Neustart erhalten |
+| Ortserinnerungen | Ankommen/Verlassen über Geofences plus Überwachungsdienst, Ortssuche (gespeicherte Orte, Adressen, OpenStreetMap), Kartenvorschau |
+| Teilen | Text, Links, Bilder und Dateien aus anderen Apps werden zur Notiz, auch offline |
+| Widgets | Listen-Widget (zuletzt, angepinnt, Label, Binder) mit Abhaken und Schnellerfassung inkl. Foto; Einzelnotiz-Widget |
+| Gateways | eigene HTTP-Header (z. B. Cloudflare Access) und Client-Zertifikate (mTLS) |
+| Sonstiges | Downloads in „Downloads“, Teilen von Dateien, Sprache der nativen Teile folgt dem Frontend, Navigationsleiste in Notizfarbe |
+
+Smart Capture (Spracheingabe, Gemini Nano, lokales Gemma-Modell) folgt als
+nächster Schritt. Kept Cloud (gehostete Instanz per Play-Abo) ist bewusst nicht
+enthalten.
+
+## Aufbau
+
+```
+apps/android/
+├── web/                     Android-Schicht für das Frontend
+│   ├── kept-android-bootstrap.js   Server-URL, Sprache, Standort, Notification-API
+│   ├── kept-http-bridge.js         API-Anfragen nativ, wenn Gateway-Header aktiv sind
+│   ├── kept-android-shell.js       Tastatur, Editor-Modus, Navigationsleiste
+│   └── kept-android.css            Layout für randlose Darstellung
+├── scripts/prepare-web.mjs  baut das Frontend (dist/keep) und bindet web/ ein → www/
+├── capacitor.config.json
+└── android/                 Gradle-Projekt (Kotlin, Compose für native Bildschirme)
+```
+
+Kotlin-Pakete unter `de.techkev.kept`:
+
+| Paket | Inhalt |
+|---|---|
+| `plugins` | Capacitor-Plugins mit den Namen, die das Frontend erwartet |
+| `server` | Server-Einrichtung, Anmeldung, Document-Start-Skript für `KEPT_API_URL` |
+| `workspace` | Aktionswarteschlange, Notiz-Momentaufnahmen, Datei-Transfers |
+| `reminders` | Planung, Wiederholungen, Wecker, Systemereignisse |
+| `location` | Geofences, Überwachungsdienst, Ortssuche, Kartenvorschau |
+| `notifications` | Kanäle, Anzeigen, Wiederherstellung nach Neustart |
+| `share` | Annahme aus dem Teilen-Menü |
+| `widget` | beide Widgets, Einrichtung, Kamera-Schnellerfassung |
+| `network` | Gateway-Header, Client-Zertifikate, HTTP-Bridge, WebViewClient |
+
+## Bauen
+
+Voraussetzungen: Node 22+ (`.nvmrc`: 24), JDK 21, Android-SDK (Plattform 36).
+
+```bash
+npm ci                      # im Repo-Root
+cd apps/android
+npm ci
+node scripts/prepare-web.mjs --build   # Angular-Build + Android-Schicht → www/
+npx cap sync android
+cd android
+./gradlew testDebugUnitTest assembleDebug
+```
+
+Die Debug-APK hat die ID `de.techkev.kept.debug` und lässt sich neben der
+Release-Version installieren.
+
+## Release und Installation
+
+`.github/workflows/android-app.yml` baut bei jedem Push auf `tech-kev` oder
+`android-app` (wenn sich App oder Frontend ändern) eine signierte APK. Sie liegt
+im Release **android-latest** des Repos: am Handy öffnen, herunterladen,
+installieren. Updates installieren sich über die vorhandene App, die Daten
+bleiben erhalten.
+
+Signiert wird mit einem eigenen Schlüssel. Er liegt in den Repo-Secrets
+`KEPT_ANDROID_KEYSTORE_BASE64`, `ANDROID_KEPT_KEYSTORE_PASSWORD`,
+`ANDROID_KEPT_KEY_ALIAS` und `ANDROID_KEPT_KEY_PASSWORD`. Geht der Schlüssel
+verloren, lassen sich Updates nicht mehr über die installierte App legen.
+
+Versionsname: Kept-Version aus `package.json` plus `-tk`, Versionscode =
+Nummer des Workflow-Laufs.
+
+## Unterschiede zur offiziellen App
+
+- Paket `de.techkev.kept`, läuft parallel zur offiziellen App.
+- Kein Google-Play-Kopierschutz, keine Bewertungsabfrage, kein Kept-Cloud-Abo.
+- Genaue Wecker ohne Rückfrage (`USE_EXACT_ALARM`), weil die App nicht über
+  Google Play verteilt wird.
+- Beim Teilen eines Links landet zusätzlich der Seitentitel in der Notiz.
