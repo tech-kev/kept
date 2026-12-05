@@ -16,6 +16,7 @@ neuen Dateien, damit Upstream-Merges konfliktfrei bleiben:
 | `apps/android/` | eigene Android-App (Capacitor + Kotlin), siehe `apps/android/README.md` |
 | `.github/workflows/android-app.yml` | baut die signierte APK, Release `android-latest` |
 | `FORK.md` | diese Beschreibung |
+| `CLAUDE.md` | Arbeitsregeln für Claude-Sessions (Jira-Epic SOF-29, Deploy-Ablauf, lokale Tests) |
 | `src/app/utils/upload-request.ts` | Upload mit Leerlauf-Timeout statt fester Frist (SOF-31) |
 | `docs/home-assistant-sprachnotizen.md` | Notizen per Sprache über Home Assistant Assist (SOF-30) |
 
