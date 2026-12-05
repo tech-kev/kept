@@ -1,0 +1,93 @@
+// Fork tech-kev (SOF-84, SOF-90): Schrift und Link-Vorschauen wie in Google Keep.
+//
+// Alle Anpassungen an Upstream-Styles für das Keep-Aussehen stehen hier
+// gesammelt, damit die Komponenten-SCSS von Upstream unverändert bleiben.
+// Die Komponenten nutzen Angulars Style-Kapselung (Attribut-Selektoren), daher
+// brauchen die Selektoren unten etwas mehr Spezifität als üblich. Wo das nicht
+// sauber geht (tief verschachtelte Editor-Regeln), steht !important.
+//
+// Google Sans ist nicht frei verfügbar. Kept lädt Roboto lokal
+// (assets/fonts), "Google Sans" fällt ohnehin auf Roboto zurück. Roboto
+// Medium (500) wirkt aber deutlich fetter als Google Sans Medium, deshalb
+// werden Titel und Platzhalter, die Keep in Google Sans 500 setzt, hier in
+// Roboto 400 gesetzt.
+
+$keep-font: Roboto, "Noto Sans Hebrew", "Segoe UI", Arial, sans-serif;
+
+// --- Notizkarten (SOF-84) ---------------------------------------------------
+
+// Standard-Textgröße der Vorschau: Text immer 0.875rem wie bei Keep, auch bei
+// kurzen Notizen (Upstream vergrößert Notizen unter 68 Zeichen auf 1.125rem).
+// Die Einstellungen „Kompakt“ und „Groß“ bleiben unverändert.
+app-notes .main-container.preview-text-default {
+  --preview-body-size: var(--preview-body-min-size);
+  --preview-body-line-height: var(--preview-body-min-line-height);
+}
+
+// Handy (schmale Spalten): Upstream setzt dort Titel 0.875rem und Text 0.8125rem
+// bzw. 0.75rem bei langen Notizen, mit den Desktop-Zeilenhöhen. Wie bei Keep eine
+// einheitliche Textgröße und engere Zeilen, damit die Karten ruhiger wirken.
+@media (max-width: 599px) {
+  app-notes .main-container.preview-text-default {
+    --preview-body-size: 0.8125rem;
+    --preview-body-min-size: 0.8125rem;
+    --preview-title-line-height: 1.3125rem;
+    --preview-body-line-height: 1.1875rem;
+    --preview-body-min-line-height: 1.1875rem;
+  }
+}
+
+app-notes .notes-layout .note-container .note-main .title {
+  font-family: $keep-font;
+  font-weight: 400;
+  letter-spacing: 0.00625em;
+}
+
+app-notes .notes-layout .note-container .note-main .body,
+app-notes .notes-layout .note-container .note-main .overview-cbox-note {
+  letter-spacing: 0.01428571em;
+}
+
+// Links stehen in der Karte als normaler Text wie bei Keep. Die Vorschau
+// darunter ist der klickbare Teil (SOF-90).
+app-notes .notes-layout .note-container .body a {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+}
+
+// --- Link-Vorschau-Streifen am Kartenende (SOF-90) ---------------------------
+
+app-notes .notes-layout .note-container .keep-link-strips {
+  margin-top: 4px;
+  overflow: hidden;
+  // Innerhalb des 1px-Rahmens der Karte (Radius 8px).
+  border-radius: 0 0 7px 7px;
+}
+
+// --- „Notiz erstellen …“ und Editor (SOF-84) ---------------------------------
+
+app-input .main-container .placeholder .input.input::placeholder {
+  font-family: $keep-font;
+  font-weight: 400;
+}
+
+app-input .note-container .note-title,
+app-input .note-container .note-title.ph,
+app-input .note-container .note-body.ph {
+  font-family: $keep-font !important;
+  font-weight: 400 !important;
+}
+
+// Geöffnete Notiz: Titel 1.375rem, Text 1rem wie im Keep-Dialog.
+app-notes .modal-container app-input .note-container .note-title {
+  font-size: 1.375rem !important;
+  line-height: 1.75rem !important;
+}
+
+app-notes .modal-container app-input .note-container .note-body,
+app-notes .modal-container app-input .note-container .cbox-note {
+  font-size: 1rem !important;
+  line-height: 1.5rem !important;
+  letter-spacing: 0.00625em !important;
+}

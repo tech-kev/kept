@@ -3880,3 +3880,6 @@ pre.kept-code .kept-code-input {
 }
 
 app-input .kept-code-leading-line { min-height: 24px; cursor: text; }
+
+// Fork tech-kev (SOF-84, SOF-90): Schrift und Link-Vorschauen wie in Google Keep.
+@import "./assets/scss/fork-keep-look.scss";

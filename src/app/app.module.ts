@@ -26,6 +26,7 @@ import { InviteAcceptComponent } from './components/auth/invite-accept/invite-ac
 import { SettingsComponent } from './components/settings/settings.component';
 import { ReminderNotificationComponent } from './components/reminder/reminder-notification.component';
 import { LinkPreviewComponent } from './components/link-preview/link-preview.component';
+import { KeepLinkStripComponent } from './components/keep-link-strip/keep-link-strip.component'; // Fork tech-kev (SOF-90)
 import { UpdateBannerComponent } from './components/update-banner/update-banner.component';
 import { ManagedNoticeBannerComponent } from './components/managed-notice-banner/managed-notice-banner.component';
 import { MergeDialogComponent } from './components/merge-dialog/merge-dialog.component';
@@ -68,6 +69,7 @@ import { UiTextPipe, UiPluralPipe, UiDatePipe } from './i18n/ui-text.pipe';
         SettingsComponent,
         ReminderNotificationComponent,
         LinkPreviewComponent,
+        KeepLinkStripComponent, // Fork tech-kev (SOF-90)
         UpdateBannerComponent,
         ManagedNoticeBannerComponent,
         MergeDialogComponent,
