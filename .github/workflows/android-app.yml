@@ -1,6 +1,7 @@
 # Fork-eigener Workflow (tech-kev/kept): baut die Android-App aus apps/android
-# samt dem Angular-Frontend dieses Repos und veröffentlicht eine signierte APK
-# als Release "android-latest". Details: apps/android/README.md
+# samt dem Angular-Frontend dieses Repos und veröffentlicht die signierte APK
+# als eigenes Release pro Build (Tag android-v<version>), damit Obtainium Updates
+# erkennt. Details: apps/android/README.md
 name: android-app
 
 on:
@@ -76,29 +77,35 @@ jobs:
           KEPT_KEY_PASSWORD: ${{ secrets.ANDROID_KEPT_KEY_PASSWORD }}
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
 
+      # Fester Dateiname, damit .../releases/latest/download/kept-android.apk
+      # immer auf die neueste APK zeigt. Die Version steht im Release-Tag.
       - name: APK benennen
         id: apk
         run: |
-          version=$(node -p "require('./package.json').version")
-          name="kept-android-${version}-tk.${GITHUB_RUN_NUMBER}.apk"
-          cp apps/android/android/app/build/outputs/apk/release/app-release.apk "$name"
-          echo "file=$name" >> "$GITHUB_OUTPUT"
-          echo "version=${version}-tk.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          version=$(node -p "require('./package.json').version").${GITHUB_RUN_NUMBER}
+          cp apps/android/android/app/build/outputs/apk/release/app-release.apk kept-android.apk
+          echo "file=kept-android.apk" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.apk.outputs.file }}
+          name: kept-android-${{ steps.apk.outputs.version }}
           path: ${{ steps.apk.outputs.file }}
           retention-days: 30
 
-      # Ein festes Release, dessen APK bei jedem Build ersetzt wird: zum Herunterladen am Handy.
-      - name: Release android-latest aktualisieren
+      # Ein Release pro Build, als "latest" markiert (keine Vorabversion), damit
+      # Obtainium es mit Standardeinstellungen findet. Ältere Android-Releases
+      # werden aufgeräumt, die letzten fünf bleiben zum Zurückgehen.
+      - name: Release veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
           FILE: ${{ steps.apk.outputs.file }}
           VERSION: ${{ steps.apk.outputs.version }}
         run: |
-          notes="Android-App ${VERSION} aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Installation: APK am Handy öffnen."
-          # Neu anlegen, damit der Tag auf den gebauten Commit zeigt.
+          notes="Android-App ${VERSION} aus ${GITHUB_REF_NAME} (${GITHUB_SHA::7}). Installation: APK am Handy öffnen oder über Obtainium."
+          gh release create "android-v${VERSION}" "$FILE" --title "Kept Android ${VERSION}" --notes "$notes" --target "$GITHUB_SHA" --latest
+          # Früheres festes Release aus der Zeit vor Obtainium.
           gh release delete android-latest --cleanup-tag --yes 2>/dev/null || true
-          gh release create android-latest "$FILE" --title "Kept Android ${VERSION}" --notes "$notes" --target "$GITHUB_SHA" --prerelease
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("android-v"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' |
+            while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done

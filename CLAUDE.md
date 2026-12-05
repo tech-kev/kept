@@ -28,7 +28,8 @@ Erreichbar unter `http://192.168.0.204:20012`.
 ## Android-App
 
 Liegt in `apps/android`. Ein Push auf `tech-kev` mit Änderungen an App oder Frontend baut über
-`android-app.yml` eine signierte APK, Release `android-latest`. Frontend-Änderungen landen so automatisch in der App.
+`android-app.yml` eine signierte APK als eigenes Release `android-v<version>` (Obtainium-tauglich, die letzten fünf bleiben).
+Frontend-Änderungen landen so automatisch in der App.
 
 ## Lokal testen
 

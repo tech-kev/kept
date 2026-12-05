@@ -5,7 +5,9 @@ apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 import groovy.json.JsonSlurper
 
 // Die App-Version folgt der Kept-Version des Forks (package.json im Repo-Root).
-// versionCode kommt aus der CI (Run-Nummer), lokal reicht 1.
+// versionCode kommt aus der CI (Run-Nummer), lokal reicht 1. Der Versionsname
+// hängt die Run-Nummer an (z. B. 1.9.9.12): So hat jeder Build eine eigene
+// Version, und Obtainium erkennt sie im Release-Tag wieder.
 def keptVersion = new JsonSlurper().parse(rootProject.file('../../../package.json')).version
 def keptVersionCode = (System.getenv('KEPT_VERSION_CODE') ?: '1').toInteger()
 
@@ -21,7 +23,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode keptVersionCode
-        versionName "${keptVersion}-tk"
+        versionName "${keptVersion}.${keptVersionCode}"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // Das lokale Sprachmodell läuft nur auf 64-Bit-ARM-Geräten.
         ndk { abiFilters "arm64-v8a" }

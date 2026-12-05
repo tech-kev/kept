@@ -14,7 +14,7 @@ neuen Dateien, damit Upstream-Merges konfliktfrei bleiben:
 | `.github/workflows/upstream-sync.yml` | wöchentlicher Abgleich mit Upstream |
 | `deploy/portainer/docker-compose.yml` | Stack-Definition für Portainer |
 | `apps/android/` | eigene Android-App (Capacitor + Kotlin), siehe `apps/android/README.md` |
-| `.github/workflows/android-app.yml` | baut die signierte APK, Release `android-latest` |
+| `.github/workflows/android-app.yml` | baut die signierte APK, ein Release pro Build (`android-v<version>`, für Obtainium) |
 | `FORK.md` | diese Beschreibung |
 | `CLAUDE.md` | Arbeitsregeln für Claude-Sessions (Jira-Epic SOF-29, Deploy-Ablauf, lokale Tests) |
 | `src/app/utils/upload-request.ts` | Upload mit Leerlauf-Timeout statt fester Frist (SOF-31) |

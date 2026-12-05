@@ -90,18 +90,26 @@ Release-Version installieren.
 ## Release und Installation
 
 `.github/workflows/android-app.yml` baut bei jedem Push auf `tech-kev` (wenn
-sich App oder Frontend ändern) eine signierte APK. Sie liegt
-im Release **android-latest** des Repos: am Handy öffnen, herunterladen,
-installieren. Updates installieren sich über die vorhandene App, die Daten
-bleiben erhalten.
+sich App oder Frontend ändern) eine signierte APK und veröffentlicht sie als
+eigenes Release mit dem Tag `android-v<version>` (z. B. `android-v1.9.9.12`).
+Das neueste ist als „Latest“ markiert, die letzten fünf bleiben erhalten.
+Updates installieren sich über die vorhandene App, die Daten bleiben erhalten.
+
+**Über Obtainium (empfohlen):** In Obtainium „App hinzufügen“, als Quelle
+`https://github.com/tech-kev/kept` eintragen und die Standardeinstellungen
+lassen. Obtainium nimmt das neueste Release, liest die Version aus dem Tag und
+meldet jeden neuen Build als Update.
+
+**Direkt:** Die neueste APK liegt immer unter
+`https://github.com/tech-kev/kept/releases/latest/download/kept-android.apk`.
 
 Signiert wird mit einem eigenen Schlüssel. Er liegt in den Repo-Secrets
 `KEPT_ANDROID_KEYSTORE_BASE64`, `ANDROID_KEPT_KEYSTORE_PASSWORD`,
 `ANDROID_KEPT_KEY_ALIAS` und `ANDROID_KEPT_KEY_PASSWORD`. Geht der Schlüssel
 verloren, lassen sich Updates nicht mehr über die installierte App legen.
 
-Versionsname: Kept-Version aus `package.json` plus `-tk`, Versionscode =
-Nummer des Workflow-Laufs.
+Versionsname: Kept-Version aus `package.json` plus Nummer des Workflow-Laufs
+(`1.9.9.12`), Versionscode = Nummer des Workflow-Laufs.
 
 ## Unterschiede zur offiziellen App
 
