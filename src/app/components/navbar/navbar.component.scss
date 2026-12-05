@@ -172,7 +172,8 @@
           padding: 0;
 
           .form {
-            background: rgba(241, 243, 244, 0.24);
+            // Fork tech-kev (SOF-83): Farbton wie die Suchleiste von Google Keep.
+            background: #282a2c;
             border-radius: 8px;
             border: 1px solid transparent;
             overflow: hidden;
@@ -192,7 +193,8 @@
                 color: rgba(255, 255, 255, 0.87);
                 background: transparent;
                 font-size: 16px;
-                font-family: "Google Sans Light 2", Roboto, "Noto Sans Hebrew", "Segoe UI", Arial, sans-serif;
+                // Fork tech-kev (SOF-83): Schrift wie Google Keep (vorher "Google Sans Light 2").
+                font-family: "Google Sans", Roboto, "Noto Sans Hebrew", "Segoe UI", Arial, sans-serif;
                 height: 46px;
                 width: 100%;
                 border: 0;
@@ -206,8 +208,9 @@
                 }
 
                 &::placeholder {
-                  color: #e8eaed;
-                  font-weight: 100;
+                  // Fork tech-kev (SOF-83): wie Google Keep (vorher #e8eaed, Gewicht 100).
+                  color: #c4c7c5;
+                  font-weight: 400;
                 }
               }
             }

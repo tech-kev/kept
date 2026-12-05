@@ -11,7 +11,8 @@ import { DeviceServerMoveService } from 'src/app/services/device-server-move.ser
 import { OfflineStoreService } from 'src/app/services/offline-store.service';
 import { NativeWorkspaceService } from 'src/app/services/native-workspace.service';
 import { Workspace } from 'src/app/interfaces/workspace';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ForkUiPreferencesService } from 'src/app/services/fork-ui-preferences.service';
 import * as JSZip from 'jszip';
 import { ActivatedRoute, Router } from '@angular/router';
 import { GoogleCalendarStatusI, IcsFeedI } from 'src/app/interfaces/reminder';
@@ -322,6 +323,22 @@ export class SettingsComponent implements OnInit, OnDestroy {
   toggleTwentyFourHourTime(event: Event) {
     this.useTwentyFourHourTime = (event.target as HTMLInputElement).checked;
     this.preferences.update({ useTwentyFourHourTime: this.useTwentyFourHourTime });
+  }
+
+  // Fork tech-kev (SOF-88): Dunkles Design und Filter-Button hier statt in der Suchleiste.
+  readonly forkUi = inject(ForkUiPreferencesService);
+
+  async toggleDarkTheme(event: Event) {
+    this.isSavingThemePreference = true;
+    try {
+      await this.authService.updateTheme((event.target as HTMLInputElement).checked ? 'dark' : 'light');
+    } finally {
+      this.isSavingThemePreference = false;
+    }
+  }
+
+  toggleShowSearchFilters(event: Event) {
+    this.forkUi.setShowSearchFilters((event.target as HTMLInputElement).checked);
   }
 
   async toggleFollowSystemTheme(event: Event) {

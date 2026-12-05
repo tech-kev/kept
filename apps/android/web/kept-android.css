@@ -77,6 +77,101 @@ body.light-theme app-navbar .navbar {
   box-shadow: 0 1px 2px rgba(60, 64, 67, .3), 0 1px 3px 1px rgba(60, 64, 67, .15) !important;
 }
 
+/* Leiste wie Google Keep (SOF-88): kein Kartenhintergrund um die ganze Leiste.
+ * Menü links, Suchfeld als Pille mit Ansichts-Umschalter (und Filter, wenn in
+ * den Einstellungen aktiviert), Profilbild rechts. Das dunkle Design wird in
+ * den Einstellungen umgeschaltet, nicht mehr in der Leiste. */
+app-navbar .navbar,
+body.light-theme app-navbar .navbar {
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+app-navbar .navbar .sec-col {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 48px !important;
+  padding: 0 4px 0 0 !important;
+  border-radius: 24px !important;
+  background: #2d2e31 !important;
+}
+
+body.light-theme app-navbar .navbar .sec-col {
+  background: #f1f3f4 !important;
+}
+
+app-navbar .navbar .sec-col .search-area {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+}
+
+app-navbar .navbar .sec-col .search-area .form-container {
+  flex: 1 1 auto !important;
+  width: auto !important;
+}
+
+/* Spezifisch genug für die Upstream-Regeln mit :host-context(.light-theme). */
+body app-navbar .main-container .navbar .sec-col .search-area .form-container .form {
+  background: transparent !important;
+}
+
+app-navbar .navbar .sec-col .input-container {
+  margin-left: 16px !important;
+}
+
+body app-navbar .navbar .sec-col .input-container .input::placeholder {
+  color: #c4c7c5 !important;
+  font-size: 16px !important;
+  font-weight: 400 !important;
+  opacity: 1 !important;
+}
+
+body.light-theme app-navbar .navbar .sec-col .input-container .input::placeholder {
+  color: #5f6368 !important;
+}
+
+app-navbar .navbar .sec-col .filters-toggle .filters-btn {
+  width: 40px !important;
+  height: 40px !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+app-navbar .navbar .btns-container {
+  display: flex !important;
+  align-items: center !important;
+}
+
+app-navbar .navbar .btns-container .theme-toggle,
+app-navbar .navbar .btns-container .search {
+  display: none !important;
+}
+
+app-navbar .navbar .btns-container .view {
+  width: 40px !important;
+  height: 40px !important;
+  background-size: 22px !important;
+  opacity: .7 !important;
+}
+
+/* Im hellen Design zeichnet styles.scss das Symbol als ::after für 48px-Buttons. */
+body.light-theme app-navbar .navbar .btns-container .view::after {
+  top: 50% !important;
+  left: 50% !important;
+  width: 22px !important;
+  height: 22px !important;
+  transform: translate(-50%, -50%) !important;
+}
+
+app-navbar .navbar .th-col {
+  padding-left: 8px !important;
+}
+
 /* Logo und Titel haben in der kompakten Leiste keinen Platz. */
 app-navbar .keep-img,
 app-navbar .first-col .text {
@@ -270,6 +365,28 @@ body:has(app-input .mobile-compose-mode) app-navbar {
   .main-sidebar.native-phone-drawer .sidebar-branding {
     margin-top: 0 !important;
   }
+}
+
+/* Telefone: Die geöffnete Schublade legt sich wie bei Google Keep über die
+ * Suchleiste statt darunter (SOF-89). Der abgedunkelte Hintergrund deckt die
+ * Leiste mit ab, ein Tipp darauf schließt die Schublade. */
+body .main-sidebar.native-phone-drawer {
+  padding-top: calc(var(--ka-safe-top) + 12px) !important;
+}
+
+body .main-sidebar.native-phone-drawer:not(.close) {
+  z-index: 1100 !important;
+}
+
+/* Der Container ist ein Flex-Element mit z-index 900 und bildet damit eine
+ * eigene Ebene unter der Leiste (1000). Solange die Schublade offen ist, liegt
+ * er deshalb darüber. */
+body .sidenav-sticky:has(.main-sidebar.native-phone-drawer:not(.close)) {
+  z-index: 1100 !important;
+}
+
+body .sidebar-backdrop.is-open {
+  z-index: 1050 !important;
 }
 
 /* ---------------------------------------------------------------------------
