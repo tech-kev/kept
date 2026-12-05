@@ -1,0 +1,124 @@
+# Fork-eigener Workflow (tech-kev/kept): baut das Docker-Image aus dem
+# Dockerfile im Repo-Root und veröffentlicht es als ghcr.io/tech-kev/kept.
+# Details: FORK.md
+name: build-image
+
+on:
+  push:
+    branches: [tech-kev]
+  workflow_dispatch:
+    inputs:
+      push:
+        description: Image nach ghcr.io pushen (nur beim Branch tech-kev)
+        type: boolean
+        default: true
+  # Wird von upstream-sync für den Build-Test (ohne Push) aufgerufen.
+  workflow_call:
+    inputs:
+      ref:
+        description: Git-Ref, der gebaut wird (leer = auslösender Commit)
+        type: string
+        default: ''
+      push:
+        description: Image nach ghcr.io pushen
+        type: boolean
+        default: false
+    outputs:
+      version:
+        description: Image-Version (Upstream-Version mit Fork-Suffix)
+        value: ${{ jobs.build.outputs.version }}
+      tags:
+        description: Kommagetrennte Liste der Tags
+        value: ${{ jobs.build.outputs.tags }}
+      pushed:
+        description: "'true', wenn das Image gepusht wurde"
+        value: ${{ jobs.build.outputs.pushed }}
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-image-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tags: ${{ steps.meta.outputs.tags }}
+      pushed: ${{ steps.meta.outputs.push }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Version und Tags bestimmen
+        id: meta
+        env:
+          # Push nur bei Push-Event oder ausdrücklich gewünscht, und nur für
+          # den Branch tech-kev selbst (kein fremder Ref), damit "latest"
+          # immer dem Arbeitsbranch entspricht.
+          WANT_PUSH: ${{ (github.event_name == 'push' || inputs.push == true) && github.ref == 'refs/heads/tech-kev' && !inputs.ref }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          upstream_version=$(jq -r .version package.json)
+          version="${upstream_version}-tk.${GITHUB_RUN_NUMBER}"
+          short_sha=$(git rev-parse --short=7 HEAD)
+          {
+            echo "image=$image"
+            echo "version=$version"
+            echo "revision=$(git rev-parse HEAD)"
+            echo "tags=$image:latest,$image:sha-$short_sha,$image:$version"
+            echo "push=$WANT_PUSH"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Buildx einrichten
+        uses: docker/setup-buildx-action@v4
+
+      - name: Bei ghcr.io anmelden
+        if: steps.meta.outputs.push == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image bauen
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64
+          push: ${{ steps.meta.outputs.push == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=Kept (tech-kev)
+            org.opencontainers.image.description=Kept, selbst gebaut aus dem Fork tech-kev/kept
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.revision }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Zusammenfassung
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          PUSHED: ${{ steps.meta.outputs.push }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### Docker-Image"
+            echo
+            if [ "$PUSHED" = "true" ]; then echo "Gepusht nach ghcr.io:"; else echo "Nur gebaut (kein Push):"; fi
+            echo
+            tr ',' '\n' <<<"$TAGS" | sed 's/^/- `/; s/$/`/'
+            echo
+            echo "Digest: \`${DIGEST:-–}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
