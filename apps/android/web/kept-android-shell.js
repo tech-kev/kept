@@ -4,7 +4,8 @@
  * Ergänzt kept-android.css um Zustände, die sich nur zur Laufzeit erkennen lassen:
  *   - kept-android-keyboard-open:  die Bildschirmtastatur ist offen
  *   - kept-android-compose-active: der Vollbild-Editor (mobile-compose-mode) ist offen
- * Im Editor übernimmt die Navigationsleiste die Notizfarbe (Plugin KeptSystemUi).
+ * Im Editor übernimmt die Navigationsleiste die Notizfarbe (Plugin KeptSystemUi),
+ * die Statussymbole folgen dem Kept-Theme (Plugin SystemBars).
  */
 (function () {
   'use strict';
@@ -21,6 +22,7 @@
   var keyboardFromNative = null; // null = noch kein natives Ereignis, Viewport auswerten
   var composeWasOpen = false;
   var navigationColor = null;
+  var barTheme = null;
   var frame = 0;
 
   function plugin(name) {
@@ -81,6 +83,18 @@
     }
   }
 
+  // Statussymbole passend zum Kept-Theme (hell/dunkel), unabhängig vom System-Theme.
+  // Im Editor färbt KeptSystemUi die Navigationsleiste, dann nur die Statusleiste setzen.
+  function updateBarStyle(composeOpen) {
+    var systemBars = plugin('SystemBars');
+    if (!systemBars || typeof systemBars.setStyle !== 'function' || !document.body) return;
+    var light = document.body.classList.contains('light-theme');
+    var key = (light ? 'light' : 'dark') + (composeOpen ? ':compose' : '');
+    if (key === barTheme) return;
+    barTheme = key;
+    systemBars.setStyle({ style: light ? 'LIGHT' : 'DARK', bar: composeOpen ? 'StatusBar' : '' }).catch(function () {});
+  }
+
   function keyboardFromViewport() {
     var viewport = window.visualViewport;
     if (!viewport) return false;
@@ -94,6 +108,7 @@
     var composeOpen = !!editor;
     if (composeOpen && !composeWasOpen) suppressAutofocus();
     updateNavigationBar(editor, composeOpen !== composeWasOpen);
+    updateBarStyle(composeOpen);
     composeWasOpen = composeOpen;
     toggleOnRoots(COMPOSE_CLASS, composeOpen);
     toggleOnRoots(KEYBOARD_CLASS, keyboardFromNative === null ? keyboardFromViewport() : keyboardFromNative);
