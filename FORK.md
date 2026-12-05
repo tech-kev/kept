@@ -150,8 +150,11 @@ Tags in `ghcr.io/tech-kev/kept`:
 ~/scripts/deploy.sh kept https://github.com/tech-kev/kept 20012 KEPT_BASE_URL=https://kept.example.com
 ```
 
-Das Script übergibt dabei `HOST_PORT` und zieht das Image neu. Branch und
-Compose-Pfad behält Portainer aus der Stack-Konfiguration.
+Das Script übergibt dabei `HOST_PORT` und zieht das Image neu. Den
+Compose-Pfad behält Portainer aus der Stack-Konfiguration. Den Branch schickt
+das Script nicht mit, deshalb setzt Portainer ihn beim Redeploy auf leer und
+nimmt den **Default-Branch** des Repos. Das funktioniert nur, solange
+`tech-kev` Default-Branch des Forks bleibt.
 
 **Neuanlage** (nur falls der Stack gelöscht wurde): `deploy.sh` legt neue Stacks
 fest mit `refs/heads/main` und `docker-compose.yml` an. Beides passt nicht zu
