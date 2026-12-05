@@ -5,7 +5,7 @@ name: android-app
 
 on:
   push:
-    branches: [tech-kev, android-app]
+    branches: [tech-kev]
     paths:
       - 'apps/android/**'
       - 'src/**'

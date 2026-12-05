@@ -89,8 +89,8 @@ Release-Version installieren.
 
 ## Release und Installation
 
-`.github/workflows/android-app.yml` baut bei jedem Push auf `tech-kev` oder
-`android-app` (wenn sich App oder Frontend ändern) eine signierte APK. Sie liegt
+`.github/workflows/android-app.yml` baut bei jedem Push auf `tech-kev` (wenn
+sich App oder Frontend ändern) eine signierte APK. Sie liegt
 im Release **android-latest** des Repos: am Handy öffnen, herunterladen,
 installieren. Updates installieren sich über die vorhandene App, die Daten
 bleiben erhalten.
