@@ -16,7 +16,7 @@ Plugin-Schnittstellen, die das Frontend von der offiziellen Kept-App erwartet
 |---|---|
 | Server | Server-Adresse einrichten, HTTP im Heimnetz nach Rückfrage, eigene CAs (Nutzerzertifikate) |
 | Nur auf dem Gerät | Notizen ohne Server, vollständige Sicherung und Wiederherstellung, späterer Umzug auf einen Server (Anmeldung per Passwort, 2FA oder SSO) |
-| Erinnerungen | minutengenaue Wecker (auch wiederkehrend, gleiche Regeln wie der Server), Nachholen verpasster Termine, Benachrichtigungen bleiben nach Neustart erhalten |
+| Erinnerungen | minutengenaue Wecker (auch wiederkehrend, gleiche Regeln wie der Server), Nachholen verpasster Termine, Benachrichtigungen bleiben nach Neustart erhalten. Im Web gesetzte Erinnerungen holt die App auch geschlossen ab: beim Verlassen der App und danach alle 15 Minuten, sobald Netz da ist (`reminders/ServerReminderSync.kt`) |
 | Ortserinnerungen | Ankommen/Verlassen über Geofences plus Überwachungsdienst, Ortssuche (gespeicherte Orte, Adressen, OpenStreetMap), Kartenvorschau |
 | Teilen | Text, Links, Bilder und Dateien aus anderen Apps werden zur Notiz, auch offline |
 | Widgets | Listen-Widget (zuletzt, angepinnt, Label, Binder) mit Abhaken und Schnellerfassung inkl. Foto; Einzelnotiz-Widget |

@@ -104,6 +104,10 @@ object WorkspaceReminders {
             if (schedule.location != null) {
                 LegacyReminders.recordEvent(context, schedule, schedule.location.trigger, occurrence.dueMs)
             }
+            // SOF-109: Termine vom Server-Abgleich nur melden, wenn das Frontend denselben
+            // Termin nicht schon gemeldet hat.
+            if (schedule.generation == ServerReminderSync.GENERATION &&
+                !ServerReminderSync.claimDelivery(context, schedule.syncId, occurrence.dueMs)) return
             KeptNotifications.post(context, notificationTag(schedule.key), schedule.title, schedule.body, schedule.deepLink, channel)
             return
         }
@@ -116,7 +120,7 @@ object WorkspaceReminders {
             payload = occurrence.payload(),
             actionId = actionId
         )
-        if (occurrence.alert) {
+        if (occurrence.alert && ServerReminderSync.claimDelivery(context, schedule.syncId, occurrence.dueMs)) {
             KeptNotifications.post(context, notificationTag(schedule.key), schedule.title, schedule.body, schedule.deepLink, channel)
         }
         DebugLog.add(context, "reminder fired: ${occurrence.occurrenceId} alert=${occurrence.alert}")

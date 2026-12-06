@@ -22,6 +22,7 @@ import de.techkev.kept.plugins.KeptTimeRemindersPlugin
 import de.techkev.kept.plugins.KeptWebBridgePlugin
 import de.techkev.kept.plugins.KeptWidgetIntentsPlugin
 import de.techkev.kept.plugins.KeptWorkspacePlugin
+import de.techkev.kept.reminders.ServerReminderSync
 import de.techkev.kept.server.NativeOidcRedirect
 import de.techkev.kept.server.ServerSettings
 import de.techkev.kept.server.ServerSignInActivity
@@ -112,8 +113,19 @@ class MainActivity : BridgeActivity() {
 
     override fun onResume() {
         super.onResume()
-        bridge?.webView?.let(WidgetAuth::syncFrom)
+        bridge?.webView?.let { webView ->
+            WidgetAuth.syncFrom(webView) { context -> ServerReminderSync.onSessionChanged(context, syncImmediately = false) }
+        }
         if (WidgetUpdates.hasWidgets(this)) WidgetUpdates.refreshNow(applicationContext)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // SOF-109: Beim Verlassen der App Erinnerungen vom Server holen, danach alle
+        // 15 Minuten im Hintergrund.
+        bridge?.webView?.let { webView ->
+            WidgetAuth.syncFrom(webView) { context -> ServerReminderSync.onSessionChanged(context, syncImmediately = true) }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

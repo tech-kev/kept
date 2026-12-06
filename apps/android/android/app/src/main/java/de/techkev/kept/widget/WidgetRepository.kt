@@ -144,8 +144,11 @@ object WidgetAuth {
 
     fun clear(context: Context) = prefs(context).edit().remove(KEY).apply()
 
-    /** Liest das Token aus der WebView; ohne Sitzung wird es gelöscht. */
-    fun syncFrom(webView: WebView) {
+    /**
+     * Liest das Token aus der WebView; ohne Sitzung wird es gelöscht. [done] läuft
+     * danach auf dem Hauptthread (SOF-109: Hintergrund-Abgleich der Erinnerungen).
+     */
+    fun syncFrom(webView: WebView, done: (Context) -> Unit = {}) {
         val context = webView.context.applicationContext
         val server = ServerSettings.serverUrl(context)
         val script = "(function(){try{var s=JSON.parse(localStorage.getItem('gk_session')||'null');" +
@@ -159,6 +162,7 @@ object WidgetAuth {
                     val sealed = SecretBox.seal(JSONObject().put("server", server).put("token", token).toString())
                     prefs(context).edit().putString(KEY, sealed).apply()
                 }
+                done(context)
             }
         }
     }
