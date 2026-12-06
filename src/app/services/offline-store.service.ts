@@ -1200,7 +1200,17 @@ export class OfflineStoreService {
     return db.transaction(stores, mode);
   }
 
-  private async atomic<T>(stores: string[], work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+  // Fork tech-kev (SOF-86): Run transactions outside Angular's zone. Inside it,
+  // every IndexedDB result started a change detection pass of the whole app,
+  // and reconcile awaits one result per note: a first sync of ~12,000 notes
+  // took 14 minutes on a desktop (much longer on a phone, so it never
+  // finished there). The caller still continues in its own zone afterwards.
+  private atomic<T>(stores: string[], work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+    const root = (globalThis as { Zone?: { root?: { run<R>(callback: () => R): R } } }).Zone?.root;
+    return root ? root.run(() => this.atomicInZone(stores, work)) : this.atomicInZone(stores, work);
+  }
+
+  private async atomicInZone<T>(stores: string[], work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
     const db = await this.open();
     return new Promise<T>((resolve, reject) => {
       const tx = this.beginTransaction(db, [...new Set(stores)], 'readwrite');

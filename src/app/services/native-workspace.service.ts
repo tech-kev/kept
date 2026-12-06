@@ -140,7 +140,13 @@ export class NativeWorkspaceService {
       }
       if (actions.length < 100 || !actions.some(action=>action.workspaceId === workspace.id)) break;
       }
-      await this.publish(workspace);
+      // Fork tech-kev (SOF-86): The widget snapshot sends the whole library in
+      // pages and draws a thumbnail per image. Inside Angular's zone every
+      // page and image redrew the overview: with ~12,000 notes that kept the
+      // phone busy for minutes after each start or edit. Errors still reach
+      // report(), which re-enters the zone itself.
+      const root = (globalThis as { Zone?: { root?: { run<R>(callback: () => R): R } } }).Zone?.root;
+      await (root ? root.run(() => this.publish(workspace)) : this.publish(workspace));
   }
 
   private async applyAction(workspace: Workspace, action: NativeAction) {
