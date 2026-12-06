@@ -367,7 +367,7 @@
         }
         <!-- Fork tech-kev (SOF-90): Link-Vorschauen wie in Google Keep als randlose Streifen am Kartenende. -->
         @if (!lockedHidden && visibleLinkUrls(note).length) {
-          <div class="keep-link-strips">
+          <div class="keep-link-strips" (click)="openModal(noteEL,note)">
             @for (url of visibleLinkUrls(note); track url) {
               <app-keep-link-strip [url]="url" [offline]="noteLock.isEncrypted(note)" [stored]="noteLock.storedLinkPreview(note, url)"></app-keep-link-strip>
             }

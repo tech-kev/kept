@@ -1,5 +1,6 @@
-<div class="ks-row" [class.ks-loading]="loading" role="link" tabindex="0" [attr.title]="preview?.url || url" [attr.aria-label]="('link_preview.open_link' | translate) + ': ' + (preview?.title || linkDomain(url))"
-  (mousedown)="$event.stopPropagation()" (click)="open($event)" (keydown.enter)="open($any($event))">
+<!-- SOF-90: Ein Klick auf den Streifen öffnet wie bei der restlichen Karte die
+     Notiz. Den Link öffnet nur das Symbol oben rechts. -->
+<div class="ks-row" [class.ks-loading]="loading" [attr.title]="preview?.url || url">
   <span class="ks-thumb" aria-hidden="true">
     @if (!loading && !failed && preview?.image && !imageError && thumbnailUrl) {
       <img [src]="thumbnailUrl" alt="" (error)="imageError = true">
@@ -16,7 +17,8 @@
       <span class="ks-domain">{{ preview?.domain || linkDomain(url) }}</span>
     }
   </span>
-  <span class="ks-open" aria-hidden="true">
+  <button type="button" class="ks-open" [attr.aria-label]="('link_preview.open_link' | translate) + ': ' + (preview?.title || linkDomain(url))"
+    (mousedown)="$event.stopPropagation()" (click)="open($event)">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7ZM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7Z"/></svg>
-  </span>
+  </button>
 </div>

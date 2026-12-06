@@ -29,10 +29,6 @@
     }
   }
 
-  &:focus-visible {
-    outline: 2px solid #8ab4f8;
-    outline-offset: -2px;
-  }
 }
 
 .ks-thumb {
@@ -104,15 +100,33 @@
   &.ks-domain { width: 40%; }
 }
 
+// Einziges klickbares Element des Streifens (öffnet den Link). 28px groß,
+// damit es sich auf dem Handy treffen lässt.
 .ks-open {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 2px;
+  right: 2px;
   display: flex;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
   opacity: 0.6;
-  transition: opacity 0.15s;
+  transition: opacity 0.15s, background-color 0.15s;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #8ab4f8;
+  }
 
   svg {
     width: 18px;
@@ -126,10 +140,10 @@
 @media (max-width: 599px) {
   .ks-row { min-height: 48px; }
   .ks-thumb { flex-basis: 48px; width: 48px; min-height: 48px; }
-  .ks-text { padding: 6px 26px 6px 10px; }
+  .ks-text { padding: 6px 30px 6px 10px; }
   .ks-title { font-size: 0.8125rem; line-height: 1.125rem; }
   .ks-domain { font-size: 0.6875rem; }
-  .ks-open { top: 4px; right: 4px; }
+  .ks-open { top: 0; right: 0; }
   .ks-open svg { width: 16px; height: 16px; }
 }
 

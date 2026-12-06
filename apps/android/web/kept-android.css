@@ -103,6 +103,32 @@ body.light-theme app-navbar .navbar .sec-col {
   background: #f1f3f4 !important;
 }
 
+/* Beim Antippen hellt die Pille sichtbar auf. Upstream färbt das fokussierte
+ * Formular weiß mit dunkler Schrift (styles.scss, .form:focus-within). Hier
+ * ist das Formular transparent, im dunklen Design brauchen Text und Cursor
+ * deshalb eine helle Farbe, sonst sind sie unsichtbar (SOF-88). */
+app-navbar .navbar .sec-col {
+  transition: background-color .2s ease, box-shadow .2s ease !important;
+}
+
+body:not(.light-theme) app-navbar .navbar .sec-col:focus-within {
+  background: #3c4043 !important;
+}
+
+body.light-theme app-navbar .navbar .sec-col:focus-within {
+  background: #fff !important;
+  box-shadow: 0 1px 2px rgba(60, 64, 67, .3), 0 1px 3px 1px rgba(60, 64, 67, .15) !important;
+}
+
+body:not(.light-theme) app-navbar .main-container .navbar .sec-col .search-area .form-container .form .input {
+  color: #e8eaed !important;
+  caret-color: #8ab4f8 !important;
+}
+
+body:not(.light-theme) app-navbar .main-container .navbar .sec-col .search-area .form-container .form .pic {
+  filter: none !important;
+}
+
 app-navbar .navbar .sec-col .search-area {
   flex: 1 1 auto !important;
   min-width: 0 !important;

@@ -21,7 +21,8 @@ neuen Dateien, damit Upstream-Merges konfliktfrei bleiben:
 | `docs/home-assistant-sprachnotizen.md` | Notizen per Sprache über Home Assistant Assist (SOF-30) |
 | `src/app/services/fork-ui-preferences.service.ts` | Geräte-Einstellung „Filter in der Suchleiste anzeigen“ (SOF-83/88) |
 | `src/assets/scss/fork-keep-look.scss` | Schrift wie Google Keep (SOF-84): Kartentitel, Kartentext, „Notiz erstellen …“, geöffnete Notiz; Links in Karten als normaler Text und Rahmen der Vorschau-Streifen (SOF-90). Überschreibt Upstream-Styles gesammelt, statt die Komponenten-SCSS zu ändern |
-| `src/app/components/keep-link-strip/` | Link-Vorschau als randloser Streifen am Kartenende wie in Google Keep (SOF-90). Erbt Laden, Verschlüsselung und Bild-Proxy von `LinkPreviewComponent` |
+| `src/app/components/keep-link-strip/` | Link-Vorschau als randloser Streifen am Kartenende wie in Google Keep (SOF-90). Erbt Laden, Verschlüsselung und Bild-Proxy von `LinkPreviewComponent`. Ein Klick auf den Streifen öffnet die Notiz, nur das Symbol oben rechts den Link |
+| `src/assets/fonts/google-sans-flex.scss`, `GoogleSansFlex-latin.woff2`, `GoogleSansFlex-latin-ext.woff2`, `OFL-GoogleSansFlex.txt` | Google Sans Flex (OFL-1.1) lokal unter den Namen „Google Sans“ und „Google Sans Text“, die Upstream schon verwendet. Bisher fielen sie auf Roboto zurück (SOF-84). Quelle steht in der SCSS-Datei |
 | `src/app/utils/keep-link-urls.ts` | sammelt die Links einer Karte für die Vorschau-Streifen (SOF-90) |
 | `scripts/offline-start.test.cjs` | Tests zu SOF-86/87/91: Start mit großer lokaler Bibliothek, Speichern nach ID-Wechsel (`node --test scripts/offline-start.test.cjs`) |
 

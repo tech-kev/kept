@@ -6,54 +6,61 @@
 // brauchen die Selektoren unten etwas mehr Spezifität als üblich. Wo das nicht
 // sauber geht (tief verschachtelte Editor-Regeln), steht !important.
 //
-// Google Sans ist nicht frei verfügbar. Kept lädt Roboto lokal
-// (assets/fonts), "Google Sans" fällt ohnehin auf Roboto zurück. Roboto
-// Medium (500) wirkt aber deutlich fetter als Google Sans Medium, deshalb
-// werden Titel und Platzhalter, die Keep in Google Sans 500 setzt, hier in
-// Roboto 400 gesetzt.
+// Schrift: Google Sans Flex (frei seit 11/2025) lokal unter den Namen
+// "Google Sans" und "Google Sans Text", siehe assets/fonts/google-sans-flex.scss.
+// Größen wie in Keep gemessen (SOF-84, Kevins Werte aus den Entwicklertools):
+// Kartentitel 20px/25px in Google Sans, Text 11pt mit Zeilenhöhe 1.38 in
+// Google Sans Text.
 
-$keep-font: Roboto, "Noto Sans Hebrew", "Segoe UI", Arial, sans-serif;
+@import "../fonts/google-sans-flex.scss";
+
+$keep-font: "Google Sans", Roboto, "Noto Sans Hebrew", "Segoe UI", Arial, sans-serif;
+$keep-text-font: "Google Sans Text", Roboto, "Noto Sans Hebrew", "Segoe UI", Arial, sans-serif;
 
 // --- Notizkarten (SOF-84) ---------------------------------------------------
 
-// Standard-Textgröße der Vorschau: Text immer 0.875rem wie bei Keep, auch bei
-// kurzen Notizen (Upstream vergrößert Notizen unter 68 Zeichen auf 1.125rem).
-// Die Einstellungen „Kompakt“ und „Groß“ bleiben unverändert.
+// Standard-Textgröße der Vorschau wie bei Keep: Titel 20px/25px, Text 11pt
+// (0.9167rem) mit Zeilenhöhe 1.38, auch bei kurzen Notizen (Upstream
+// vergrößert Notizen unter 68 Zeichen auf 1.125rem). Die Einstellungen
+// „Kompakt“ und „Groß“ bleiben unverändert.
 app-notes .main-container.preview-text-default {
-  --preview-body-size: var(--preview-body-min-size);
-  --preview-body-line-height: var(--preview-body-min-line-height);
+  --preview-title-size: 1.25rem;
+  --preview-title-line-height: 1.5625rem;
+  --preview-body-size: 0.9167rem;
+  --preview-body-line-height: 1.265rem;
+  --preview-body-min-size: 0.9167rem;
+  --preview-body-min-line-height: 1.265rem;
 }
 
-// Handy (schmale Spalten): Upstream setzt dort Titel 0.875rem und Text 0.8125rem
-// bzw. 0.75rem bei langen Notizen, mit den Desktop-Zeilenhöhen. Wie bei Keep eine
-// einheitliche Textgröße und engere Zeilen, damit die Karten ruhiger wirken.
+// Handy (schmale Spalten): Keeps Desktop-Titel wäre bei zwei Spalten zu groß.
+// Titel etwas kleiner, Text wie am Desktop.
 @media (max-width: 599px) {
   app-notes .main-container.preview-text-default {
-    --preview-body-size: 0.8125rem;
-    --preview-body-min-size: 0.8125rem;
-    --preview-title-line-height: 1.3125rem;
-    --preview-body-line-height: 1.1875rem;
-    --preview-body-min-line-height: 1.1875rem;
+    --preview-title-size: 1.0625rem;
+    --preview-title-line-height: 1.375rem;
   }
 }
 
 app-notes .notes-layout .note-container .note-main .title {
   font-family: $keep-font;
   font-weight: 400;
-  letter-spacing: 0.00625em;
+  letter-spacing: 0;
 }
 
 app-notes .notes-layout .note-container .note-main .body,
 app-notes .notes-layout .note-container .note-main .overview-cbox-note {
-  letter-spacing: 0.01428571em;
+  font-family: $keep-text-font;
+  letter-spacing: 0;
 }
 
 // Links stehen in der Karte als normaler Text wie bei Keep. Die Vorschau
 // darunter ist der klickbare Teil (SOF-90).
+// Ein Klick darauf öffnet die Notiz, nicht den Link.
 app-notes .notes-layout .note-container .body a {
   color: inherit;
   font-weight: inherit;
   text-decoration: none;
+  pointer-events: none;
 }
 
 // --- Link-Vorschau-Streifen am Kartenende (SOF-90) ---------------------------
@@ -68,7 +75,7 @@ app-notes .notes-layout .note-container .keep-link-strips {
 // --- „Notiz erstellen …“ und Editor (SOF-84) ---------------------------------
 
 app-input .main-container .placeholder .input.input::placeholder {
-  font-family: $keep-font;
+  font-family: $keep-text-font;
   font-weight: 400;
 }
 
@@ -79,7 +86,8 @@ app-input .note-container .note-body.ph {
   font-weight: 400 !important;
 }
 
-// Geöffnete Notiz: Titel 1.375rem, Text 1rem wie im Keep-Dialog.
+// Geöffnete Notiz: Titel 1.375rem wie im Keep-Dialog, Text wie in den Karten
+// 11pt mit Zeilenhöhe 1.38 in Google Sans Text.
 app-notes .modal-container app-input .note-container .note-title {
   font-size: 1.375rem !important;
   line-height: 1.75rem !important;
@@ -87,7 +95,8 @@ app-notes .modal-container app-input .note-container .note-title {
 
 app-notes .modal-container app-input .note-container .note-body,
 app-notes .modal-container app-input .note-container .cbox-note {
-  font-size: 1rem !important;
-  line-height: 1.5rem !important;
-  letter-spacing: 0.00625em !important;
+  font-family: $keep-text-font !important;
+  font-size: 0.9167rem !important;
+  line-height: 1.265rem !important;
+  letter-spacing: 0 !important;
 }
