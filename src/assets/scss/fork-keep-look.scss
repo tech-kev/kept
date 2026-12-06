@@ -100,3 +100,24 @@ app-notes .modal-container app-input .note-container .cbox-note {
   line-height: 1.265rem !important;
   letter-spacing: 0 !important;
 }
+
+// --- Pinnnadel nur beim Überfahren (SOF-100) ---------------------------------
+
+// Wie bei Keep erscheint die Nadel erst, wenn die Maus über der Karte ist, auch
+// bei angepinnten Notizen. Upstream blendet sie in notes.component.scss aus,
+// die globale Regel `.pin-icon { opacity: 0.71 !important }` in styles.scss
+// macht sie aber dauerhaft sichtbar.
+app-notes .notes-layout .note-container .pin-icon {
+  opacity: 0 !important;
+  transition: opacity 0.218s ease;
+}
+
+app-notes .notes-layout .note-container:hover .pin-icon,
+app-notes .notes-layout .note-container:focus-within .pin-icon {
+  opacity: 0.71 !important;
+}
+
+app-notes .notes-layout .note-container .pin-icon:hover,
+app-notes .notes-layout .note-container .pin-icon:focus-visible {
+  opacity: 0.87 !important;
+}
