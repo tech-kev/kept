@@ -50,6 +50,15 @@ import { createUuid } from '../utils/uuid';
 
 const KeptDownloads = registerPlugin<KeptDownloadsPlugin>('KeptDownloads');
 
+// Fork tech-kev (SOF-86): Reading the library makes one IndexedDB request per
+// stored image. Inside Angular's zone each answer redrew the overview, which
+// held up the first display of the notes by seconds on a phone. The caller
+// continues in Angular's zone, so the result is drawn once.
+function outsideAngular<T>(work: () => Promise<T>): Promise<T> {
+  const root = (globalThis as { Zone?: { root?: { run<R>(callback: () => R): R } } }).Zone?.root;
+  return root ? root.run(work) : work();
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -91,6 +100,17 @@ export class NotesService {
   private pendingCachedNoteIds = new Set<string>();
   private pendingCachedFullRead = false;
   private pendingCachedContentIds = new Set<string>();
+  // Fork tech-kev (SOF-86): notes whose images aren't stored on this device
+  // yet. They are fetched after the list is shown, not before (see
+  // fillMissingNoteMedia).
+  private mediaFillQueue: NoteI[] = [];
+  private mediaFill?: Promise<void>;
+  private mediaFillFailedAt = new Map<string, number>();
+  private readonly firstMediaNotes = 60;
+  private deferredMediaRun = 0;
+  // Fork tech-kev (SOF-91): temporary IDs of notes created here, so a later
+  // save still finds the note after the server has replaced its ID.
+  private localNoteSyncIds = new Map<number, string>();
 
   constructor(
     private http: HttpClient,
@@ -503,6 +523,7 @@ export class NotesService {
       const value = this.canonicalizeNoteMedia({ ...noteObj, id: undefined, isCardPreview: false, syncId: noteObj.syncId || `note-${createUuid()}`,
         lastEditorUserId: this.auth.currentUser?.id });
       const saved = await this.offlineSync.commit('note.upsert', value.syncId, value);
+      if (saved.id! < 0 && saved.syncId) this.localNoteSyncIds.set(saved.id!, saved.syncId);
       this.prependNotesIntoList([saved]);
       return saved.id!;
     }
@@ -544,11 +565,14 @@ export class NotesService {
         console.warn('Note was not saved because the session expired.');
         throw error;
       }
-      if (!this.isOfflineError(error) || !this.offlineSync.partition) {
+      // Fork tech-kev (SOF-91): A server error doesn't lose a new note either.
+      // It's kept on this device and sent with the next sync.
+      const serverError = error instanceof HttpErrorResponse && error.status >= 500;
+      if ((!this.isOfflineError(error) && !serverError) || !this.offlineSync.partition) {
         console.log(error);
         return -1;
       }
-      this.offlineSync.markConnectionDegraded();
+      if (!serverError) this.offlineSync.markConnectionDegraded();
       return this.saveLocalNewNote(pendingNote);
     }
   }
@@ -580,8 +604,9 @@ export class NotesService {
     // (noteLock is always injected; unit tests build the service by hand.)
     if (this.noteLock) object = await this.noteLock.sealOutgoing(object, existingOrganization);
     if (this.offlineSync.writesLocally) {
-      const existing = await this.offlineStore.getNote(this.offlineSync.partition, id);
+      const existing = await this.storedNote(id);
       if (!existing?.syncId) throw new Error('This note is unavailable on this device.');
+      if (existing.id != null) id = existing.id; // Fork tech-kev (SOF-91)
       // This device's copy shows this account as the last editor straight away,
       // as the server will, so the open editor knows the save is its own.
       const local = this.canonicalizeNoteMedia({ ...existing, ...object, sharedOrganization: existing.sharedOrganization, id, isCardPreview: false,
@@ -859,7 +884,7 @@ export class NotesService {
   async uploadAttachment(noteId: number, file: File | Blob, filename?: string) {
     if (file.size > MAX_ATTACHMENT_BYTES) throw new Error('Attachments must be 5 GiB or smaller.');
     if (this.offlineSync.writesLocally) {
-      const note = await this.offlineStore.getNote(this.offlineSync.partition, noteId);
+      const note = await this.storedNote(noteId);
       if (!note?.syncId) throw new Error('Save the note before adding an attachment.');
       const resolvedName = filename || (file instanceof File ? file.name : 'attachment');
       const stored = file.slice(0,file.size,attachmentMimeType(resolvedName,file.type));
@@ -1179,7 +1204,7 @@ export class NotesService {
 
   async get(id: number, options: { merge?: boolean } = {}) {
     if (this.offlineSync.writesLocally) {
-      const note = await this.offlineStore.getNote(this.offlineSync.partition, id);
+      const note = await this.storedNote(id);
       if (!note) throw new Error('This note has not been downloaded to this device.');
       return this.hydrateOfflineNoteMedia(projectSharedOrganization(note, this.auth.currentUser || {}));
     }
@@ -1568,7 +1593,7 @@ export class NotesService {
       return;
     }
     if (this.offlineSync.writesLocally) {
-      const value = await this.offlineStore.getNote(this.offlineSync.partition, id);
+      const value = await this.storedNote(id);
       this.reminders.markNoteInactive(id);
       if (value?.syncId) await this.offlineSync.commit('note.delete', value.syncId, value);
       await this.load(); await this.reminders.load(); return;
@@ -1609,6 +1634,7 @@ export class NotesService {
     // unchanged hydrated notes; unknown changes still request a complete read.
     let version = this.cachedNotesPublishVersion;
     this.cachedNotesPublish = (async () => {
+      let overtaken = 0; // Fork tech-kev (SOF-86)
       do {
         version = this.cachedNotesPublishVersion;
         const partition = this.offlineSync.partition;
@@ -1639,19 +1665,41 @@ export class NotesService {
           for (const id of contentIds) this.pendingCachedContentIds.add(id);
           if (version === this.cachedNotesPublishVersion) this.cachedNotesPublishVersion++;
         };
-        const cached = fullRead ? await this.offlineStore.listNotes(partition)
-          : ids.length ? await this.offlineStore.getNotesBySyncIds(partition,ids) : [];
-        if (!current()) { retry(); continue; }
+        // Fork tech-kev (SOF-86): Until the library has been shown, a read
+        // that newer changes overtook twice is shown anyway; the loop then
+        // applies those changes. Steady changes (sync, saves) otherwise kept
+        // discarding the slow first read, and the overview stayed empty.
+        const firstShow = !this.notesList$?.value?.length || this.cachedLibraryIdentity !== identity;
+        const sameWorkspace = () => partition === this.offlineSync.partition && generation === this.offlineSync.generation;
+        const usable = () => current() || (firstShow && overtaken >= 2 && sameWorkspace());
+        const overtake = () => { if (firstShow && sameWorkspace()) overtaken++; retry(); };
+        const cached = await outsideAngular(() => fullRead ? this.offlineStore.listNotes(partition)
+          : ids.length ? this.offlineStore.getNotesBySyncIds(partition,ids) : Promise.resolve([] as NoteI[]));
+        if (!usable()) { overtake(); continue; }
         const visible = new Map((this.notesList$?.value || []).map(note => [note.syncId,note]));
-        const hydrated = await Promise.all(cached.map(note => {
+        // Fork tech-kev (SOF-86): Images are never fetched over the network
+        // before the list is shown (missingMedia, see fillMissingNoteMedia).
+        // A full read prepares the images of the first notes only; the rest
+        // follow right after the notes are on screen (deferredMedia).
+        const missingMedia = new Set<NoteI>();
+        const deferredMedia: string[] = [];
+        // Follow-up passes are targeted reads, which exist only local-first.
+        const localFirst = !!this.offlineSync.writesLocally;
+        if (fullRead) cached.sort((a, b) => Number(b.pinned) - Number(a.pinned) || Number(b.sortOrder || 0) - Number(a.sortOrder || 0));
+        const hydrated = await outsideAngular(() => Promise.all(cached.map((note, index) => {
           const previous = visible.get(note.syncId);
           // A move cannot change text, media or card dimensions. Keep the
           // rendered content and image URLs instead of hydrating them again.
           if (!fullRead && !contentIds.has(note.syncId || '') && previous) return previous.sortOrder === note.sortOrder
             ? previous : {...previous,sortOrder:note.sortOrder};
-          return this.hydrateOfflineNoteMedia(note);
-        }));
-        if (!current()) { retry(); continue; }
+          if (fullRead && localFirst && index >= this.firstMediaNotes && note.syncId && this.noteImageUrls(note).length) {
+            deferredMedia.push(note.syncId);
+            return previous && previous.lwwOperationId === note.lwwOperationId && previous.updatedAt === note.updatedAt
+              ? { ...previous, sortOrder: note.sortOrder, pinned: note.pinned } : note;
+          }
+          return this.hydrateOfflineNoteMedia(note, missingMedia);
+        })));
+        if (!usable()) { overtake(); continue; }
         if (!fullRead && !ids.length) continue;
         const changed = new Set(ids);
         const updatedIds = new Set(hydrated.map(note => note.id));
@@ -1663,6 +1711,11 @@ export class NotesService {
         this.hasLoaded = true;
         this.cachedLibraryIdentity = identity;
         this.publishNotes(this.withOptimisticNotes(notes));
+        if (deferredMedia.length) this.hydrateDeferredMedia(deferredMedia); // Fork tech-kev (SOF-86)
+        if (localFirst && missingMedia.size) {
+          const position = new Map(notes.map((note, index) => [note.syncId, index]));
+          this.fillMissingNoteMedia([...missingMedia].sort((a, b) => (position.get(a.syncId) ?? 0) - (position.get(b.syncId) ?? 0)));
+        }
       } while (version !== this.cachedNotesPublishVersion);
     })().finally(() => {
       this.cachedNotesPublish = undefined;
@@ -1759,7 +1812,66 @@ export class NotesService {
     }));
   }
 
-  private async hydrateOfflineNoteMedia(note: NoteI) {
+  // Fork tech-kev (SOF-91): A note by its ID, also when that is the temporary
+  // ID of a note created here which the server has since given its own ID.
+  private async storedNote(id: number) {
+    const note = await this.offlineStore.getNote(this.offlineSync.partition, id);
+    const syncId = note ? undefined : this.localNoteSyncIds.get(id);
+    return syncId ? this.offlineStore.getNoteBySyncId(this.offlineSync.partition, syncId) : note;
+  }
+
+  // Fork tech-kev (SOF-86): Images missing from this device are fetched after
+  // the overview is shown, in display order, and kept on the device for the
+  // next start. Cards update as their images arrive.
+  private fillMissingNoteMedia(notes: NoteI[]) {
+    const queued = new Set(this.mediaFillQueue.map(note => note.syncId));
+    for (const note of notes) if (!queued.has(note.syncId)) this.mediaFillQueue.push(note);
+    if (this.mediaFill || !this.mediaFillQueue.length) return;
+    const partition = this.offlineSync.partition;
+    this.mediaFill = (async () => {
+      while (this.mediaFillQueue.length && partition === this.offlineSync.partition && navigator.onLine) {
+        const batch = this.mediaFillQueue.splice(0, 6)
+          .filter(note => Date.now() - (this.mediaFillFailedAt.get(note.syncId || '') || 0) > 5 * 60_000);
+        const stored: string[] = [];
+        await Promise.all(batch.map(async note => {
+          await this.cacheNoteMedia(note);
+          if (await this.hasUncachedServerMedia(note)) this.mediaFillFailedAt.set(note.syncId || '', Date.now());
+          else if (note.syncId) stored.push(note.syncId);
+        }));
+        if (partition !== this.offlineSync.partition) break;
+        if (stored.length) await this.publishCachedNotes(this.searchQuery, { noteSyncIds: stored });
+        // Nothing came through: the server is out of reach. The next sync or
+        // start tries again.
+        else if (batch.length) break;
+      }
+    })().catch(console.error).finally(() => {
+      this.mediaFill = undefined;
+      if (partition !== this.offlineSync.partition) this.mediaFillQueue = [];
+    });
+  }
+
+  // Fork tech-kev (SOF-86): Images of notes further down, after the first
+  // notes are on screen. In portions, so edits don't wait behind it.
+  private hydrateDeferredMedia(syncIds: string[]) {
+    const run = ++this.deferredMediaRun;
+    void (async () => {
+      await new Promise(resolve => setTimeout(resolve));
+      for (let offset = 0; offset < syncIds.length && run === this.deferredMediaRun; offset += 300) {
+        await this.publishCachedNotes(this.searchQuery, { noteSyncIds: syncIds.slice(offset, offset + 300) });
+      }
+    })().catch(console.error);
+  }
+
+  private async hasUncachedServerMedia(note: NoteI) {
+    for (const url of this.noteImageUrls(note)) {
+      const canonical = this.auth.canonicalImageUrl(url);
+      if (canonical.startsWith('/api/uploads/images/') &&
+        await this.offlineStore.offlineMediaUrl(this.offlineSync.partition, canonical) === canonical) return true;
+    }
+    return false;
+  }
+
+  private async hydrateOfflineNoteMedia(note: NoteI, missingMedia?: Set<NoteI>) {
     if (!this.offlineSync.partition) return note;
     const replacements = new Map<string, string>();
     for (const url of this.noteImageUrls(note)) {
@@ -1768,6 +1880,14 @@ export class NotesService {
       // A cached note can arrive before its media cache has been populated.
       // Native renderers must not briefly insert an unauthenticated HTTP URL.
       if (!this.auth.isLocal && offline === canonical && !this.auth.usesBrowserSession && navigator.onLine) {
+        // Fork tech-kev (SOF-86): The overview doesn't wait for the network
+        // (it downloaded every missing image first, and the list stayed empty
+        // meanwhile). Those images follow in fillMissingNoteMedia.
+        const prepared = this.auth.authenticatedImageUrl(canonical);
+        if (missingMedia && canonical.startsWith('/api/uploads/images/') && !prepared.startsWith('blob:')) {
+          missingMedia.add(note);
+          continue;
+        }
         try { offline = await this.auth.prepareImageUrl(canonical); } catch {}
       }
       if (offline !== canonical) replacements.set(canonical, offline);

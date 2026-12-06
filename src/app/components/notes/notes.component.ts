@@ -455,10 +455,21 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     }
   }
 
+  // Fork tech-kev (SOF-86): Checklist cards ask for this on every change
+  // detection pass, once per row. Sanitizing each time took about a third of
+  // all script time while the app started with a large library.
+  private plainTextCache = new Map<string, string>()
+
   private htmlPlainText(value?: string | null) {
+    const html = String(value || '')
+    const cached = this.plainTextCache.get(html)
+    if (cached !== undefined) return cached
     const div = createNoteHtmlContainer()
-    div.innerHTML = sanitizeNoteHtml(String(value || ''))
-    return (div.textContent || div.innerText || '').replace(/\s+/g, ' ').trim()
+    div.innerHTML = sanitizeNoteHtml(html)
+    const text = (div.textContent || div.innerText || '').replace(/\s+/g, ' ').trim()
+    if (this.plainTextCache.size >= 5000) this.plainTextCache.clear()
+    this.plainTextCache.set(html, text)
+    return text
   }
 
   private noteMeta(note: NoteI) {
