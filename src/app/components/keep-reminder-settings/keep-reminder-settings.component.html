@@ -34,7 +34,7 @@
       </div>
       <label class="toggle-label">
         <input type="checkbox" [attr.aria-label]="'keep_settings.move_to_top' | translate"
-          [checked]="forkUi.reminderMoveToTop" (change)="forkUi.setReminderMoveToTop($any($event.target).checked)">
+          [checked]="account.reminderMoveToTop" (change)="account.setReminderMoveToTop($any($event.target).checked)">
       </label>
     </div>
     <div class="preference-row">

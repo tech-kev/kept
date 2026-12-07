@@ -38,6 +38,7 @@ const { authenticateRealtime } = require('./realtime-auth');
 const { initNativeClientSchema, occurrenceId } = require('./native-client');
 const { mountImageProxyRoutes } = require('./image-proxy');
 const { nextRepeatDueAt, isRepeatOccurrence } = require('./reminder-recurrence');
+const { initForkPreferencesSchema, mountForkPreferenceRoutes } = require('./fork-preferences'); // Fork tech-kev (SOF-106)
 const { initOAuthTables, mountOAuthAndMcpRoutes, oauthTokenCanCallApi, resolveOAuthAccessToken,
   oidcSettings, passwordLoginDisabled, requirePasswordLoginEnabled, validateOidcOnlyConfiguration } = require('./oauth-mcp');
 const mailer = require('./mailer');
@@ -1249,6 +1250,7 @@ async function init() {
     )
   `);
   await initNativeClientSchema({ run, get, all });
+  await initForkPreferencesSchema({ run }); // Fork tech-kev (SOF-106)
   await initOAuthTables({ run, all });
   await validateOidcOnlyConfiguration({ get });
   await browserSessions.init();
@@ -9263,6 +9265,7 @@ app.get('/api/link-preview', requireAuth, previewLimiter, asyncRoute(async (req,
 }));
 
 mountImageProxyRoutes(app, { requireAuthOrQueryToken: requireAuth, asyncRoute, publicRequestOptions, absolutizeUrl, previewLimiter });
+mountForkPreferenceRoutes(app, { requireAuth, asyncRoute, run, all }); // Fork tech-kev (SOF-106)
 
 // ─── Google Takeout import ───────────────────────────────────────────────────
 
