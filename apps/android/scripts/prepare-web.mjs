@@ -54,7 +54,8 @@ const styleLinks = [...html.matchAll(/<link rel="stylesheet" href="styles[^"]*\.
 if (!styleLinks.length) throw new Error('index.html: Stylesheet von Angular nicht gefunden');
 const lastStyle = styleLinks.at(-1);
 const insertAt = lastStyle.index + lastStyle[0].length;
-html = `${html.slice(0, insertAt)}\n  <link rel="stylesheet" href="kept-android.css">${html.slice(insertAt)}`;
+// kept-android-keep.css: Optik wie die Google-Keep-App (SOF-106).
+html = `${html.slice(0, insertAt)}\n  <link rel="stylesheet" href="kept-android.css">\n  <link rel="stylesheet" href="kept-android-keep.css">${html.slice(insertAt)}`;
 
 inject(/<\/body>/, '  <script src="kept-android-shell.js" defer></script>\n</body>', 'Shell-Skript');
 

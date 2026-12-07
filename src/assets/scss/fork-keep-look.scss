@@ -121,3 +121,514 @@ app-notes .notes-layout .note-container .pin-icon:hover,
 app-notes .notes-layout .note-container .pin-icon:focus-visible {
   opacity: 0.87 !important;
 }
+
+// --- Farben für Keep-Dialoge, Bottom Sheets und Menüs (SOF-106, SOF-110) -----
+//
+// Browser: Farben von Google Keep im Web. Die App überschreibt die Variablen in
+// apps/android/web/kept-android-keep.css mit den Material-You-Farben der
+// Keep-App (aus Kevins Screenshots gemessen).
+
+body {
+  --kk-bg: #202124;
+  --kk-dialog: #2d2e30;
+  --kk-sheet: #2d2e30;
+  --kk-menu: #2d2e30;
+  --kk-container: #3c4043;
+  --kk-on-surface: #e8eaed;
+  --kk-on-variant: #9aa0a6;
+  --kk-outline: #5f6368;
+  --kk-divider: rgb(255 255 255 / 8%);
+  --kk-hover: rgb(232 234 237 / 8%);
+  --kk-primary: #8ab4f8;
+  --kk-primary-hover: rgb(138 180 248 / 8%);
+  --kk-on-primary: #202124;
+  --kk-primary-container: #394457;
+  --kk-on-primary-container: #d2e3fc;
+  --kk-secondary-container: #394457;
+  --kk-on-secondary-container: #d2e3fc;
+  --kk-tertiary-container: #4a3f5c;
+  --kk-on-tertiary-container: #f3e8ff;
+  --kk-tonal: #3c4043;
+  --kk-error: #f28b82;
+  --kk-color-scheme: dark;
+  --kk-editor-bg: #202124;
+}
+
+body.light-theme {
+  --kk-bg: #fff;
+  --kk-dialog: #fff;
+  --kk-sheet: #fff;
+  --kk-menu: #fff;
+  --kk-container: #f1f3f4;
+  --kk-on-surface: #202124;
+  --kk-on-variant: #5f6368;
+  --kk-outline: #80868b;
+  --kk-divider: rgb(0 0 0 / 8%);
+  --kk-hover: rgb(60 64 67 / 8%);
+  --kk-primary: #1a73e8;
+  --kk-primary-hover: rgb(26 115 232 / 8%);
+  --kk-on-primary: #fff;
+  --kk-primary-container: #d2e3fc;
+  --kk-on-primary-container: #174ea6;
+  --kk-secondary-container: #e8f0fe;
+  --kk-on-secondary-container: #174ea6;
+  --kk-tertiary-container: #f3e8fd;
+  --kk-on-tertiary-container: #681da8;
+  --kk-tonal: #f1f3f4;
+  --kk-error: #d93025;
+  --kk-color-scheme: light;
+  --kk-editor-bg: #fff;
+}
+
+// Einträge in Bottom Sheets (app-keep-sheet): Symbol, Text, rechts optional Zusatz.
+.kk-sheet-title {
+  padding: 20px 24px 16px;
+  font-family: $keep-text-font;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--kk-on-surface);
+}
+
+.kk-sheet-divider {
+  height: 1px;
+  margin: 0 24px 4px;
+  background: var(--kk-divider);
+}
+
+.kk-sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 24px 0 20px;
+  border: none;
+  background: transparent;
+  color: var(--kk-on-surface);
+  font-family: $keep-text-font;
+  font-size: 16px;
+  line-height: 1.5;
+  text-align: start;
+  cursor: pointer;
+
+  &:hover, &:focus-visible { background: var(--kk-hover); outline: none; }
+  &:disabled { opacity: .38; cursor: default; }
+
+  > .material-symbols-outlined {
+    width: 24px;
+    margin-right: 16px;
+    color: var(--kk-on-surface);
+    font-size: 24px;
+    font-variation-settings: 'wght' 300;
+  }
+
+  .kk-label { flex: 1; }
+  .kk-trailing { color: var(--kk-on-variant); font-size: 16px; }
+}
+
+// Treffer von „In der Notiz suchen“ (keep-note-find, SOF-106).
+::highlight(kk-find) {
+  background-color: rgb(251 188 4 / 45%);
+  color: inherit;
+}
+
+::highlight(kk-find-current) {
+  background-color: #fbbc04;
+  color: #202124;
+}
+
+// --- Editor im Vollbild (Telefon, schmales Fenster) wie Google Keep (SOF-106) --
+//
+// Oben: Zurück, rechts Anheften, Erinnerung und Archivieren als getönte Knöpfe.
+// Unten: „+“, Farbe und Format links, Rückgängig, Wiederholen und „⋮“ rechts.
+// Die Knöpfe nehmen die Textfarbe der Notiz auf, damit sie auch auf farbigen
+// Notizen passen. Die Upstream-Regeln liegen in Media-Queries mit :host, daher
+// !important.
+
+$kk-tonal: color-mix(in srgb, currentColor 7%, transparent);
+
+// Hintergrund für Notizen ohne Farbe. Farbige Notizen setzen background-color inline.
+body app-input.mobile-active:has(.mobile-compose-mode .note-main:not([style*="background-color"])) {
+  background: var(--kk-editor-bg) !important;
+}
+
+body app-input .mobile-compose-mode .note-main:not([style*="background-color"]),
+body app-input .mobile-compose-mode .note-main:not([style*="background-color"]) > .note-container {
+  background-color: var(--kk-editor-bg) !important;
+}
+
+body app-input .mobile-compose-mode {
+  .mobile-new-note-starters { display: none !important; }
+
+  .mobile-top-bar {
+    height: 56px !important;
+    padding: 8px 24px 8px 4px !important;
+
+    .mobile-icon {
+      opacity: 1 !important;
+      color: var(--kk-on-surface) !important;
+    }
+
+    .mobile-icon.history { display: none !important; }
+
+    .mobile-top-icons { gap: 8px !important; }
+
+    .mobile-top-icons .mobile-icon {
+      width: 40px !important;
+      height: 40px !important;
+      border-radius: 14px !important;
+      background: $kk-tonal !important;
+      color: var(--kk-on-variant) !important;
+
+      &:active { background: color-mix(in srgb, currentColor 14%, transparent) !important; }
+
+      .material-symbols-outlined { font-size: 22px !important; }
+    }
+
+    .mobile-icon.alarm.alarm-active { color: var(--kk-primary) !important; }
+  }
+
+  .keep-bottom-bar {
+    height: 56px !important;
+    padding: 0 16px 8px 20px !important;
+    border-top: none !important;
+    box-shadow: none !important;
+
+    .left-icons, .right-icons {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mobile-icon {
+      width: 40px !important;
+      height: 40px !important;
+      border-radius: 14px !important;
+      background: $kk-tonal !important;
+      color: var(--kk-on-variant) !important;
+      opacity: 1 !important;
+
+      &:active { background: color-mix(in srgb, currentColor 14%, transparent) !important; }
+      &.format.active { background: color-mix(in srgb, currentColor 16%, transparent) !important; }
+
+      .material-symbols-outlined {
+        font-size: 22px;
+        font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      }
+    }
+
+    // Format-Leiste ersetzt wie in Keep die ganze untere Leiste.
+    &:has(.keep-format-toolbar) > .left-icons,
+    &:has(.keep-format-toolbar) > .right-icons { display: none !important; }
+  }
+
+  .keep-format-toolbar {
+    position: static !important;
+    display: flex !important;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    width: 100%;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    button {
+      display: inline-flex !important;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      width: 40px !important;
+      min-width: 40px !important;
+      height: 40px !important;
+      padding: 0 !important;
+      border: none !important;
+      border-radius: 14px !important;
+      background: transparent !important;
+      color: var(--kk-on-variant) !important;
+
+      &:active, &[aria-pressed="true"] { background: $kk-tonal !important; }
+      .material-symbols-outlined { font-size: 22px; }
+    }
+
+    .body-format { background: $kk-tonal !important; }
+
+    .keep-format-divider {
+      flex: 0 0 1px;
+      width: 1px;
+      height: 24px;
+      background: color-mix(in srgb, currentColor 25%, transparent);
+    }
+  }
+
+  // Schrift wie im Keep-Editor: Titel 24, Text 16 (gemessen in Kevins Screenshots).
+  .note-title, .note-title.ph {
+    font-family: $keep-font !important;
+    font-size: 24px !important;
+    line-height: 1.33 !important;
+  }
+
+  .note-body, .note-body.ph {
+    font-family: $keep-text-font !important;
+    font-size: 16px !important;
+    line-height: 1.5 !important;
+  }
+}
+
+// --- Einstellungen wie in der Keep-App (SOF-106, SOF-110) --------------------
+//
+// Keine Karten und farbigen Linien mehr: Überschrift, darunter Zeilen mit
+// Beschriftung links und Schalter (Material 3) rechts. Gilt für App und Web.
+// „Daten und Migration“ (Takeout-Import, Export) und „Erweitert“ (Konto löschen)
+// sind ausgeblendet. Die Funktionen bleiben im Code und lassen sich hier wieder
+// einblenden.
+
+body app-settings {
+  .auth-page.settings-page {
+    background: var(--kk-bg) !important;
+    color: var(--kk-on-surface) !important;
+    padding: 0 0 48px !important;
+  }
+
+  .auth-panel.wide {
+    max-width: 720px !important;
+    margin: 0 auto !important;
+    padding: 8px 16px 24px !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  // Kopfzeile: Zurück-Pfeil und „Einstellungen“ in einer Zeile wie die Keep-App.
+  .settings-header {
+    justify-content: flex-start !important;
+    margin: 0 0 0 -8px !important;
+    padding-top: env(safe-area-inset-top, 0px);
+
+    .brand-row { display: none !important; }
+
+    a {
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      width: 48px;
+      height: 48px;
+      padding: 0 !important;
+      border-radius: 50% !important;
+      color: transparent !important;
+      font-size: 0 !important;
+
+      &::before {
+        content: 'arrow_back';
+        color: var(--kk-on-surface);
+        font-family: 'Material Symbols Outlined';
+        font-size: 24px;
+        font-feature-settings: 'liga';
+      }
+
+      &:hover { background: var(--kk-hover) !important; }
+    }
+  }
+
+  h1 {
+    margin: -48px 0 8px 48px !important;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    color: var(--kk-on-surface) !important;
+    font-family: $keep-font !important;
+    font-size: 22px !important;
+    font-weight: 400 !important;
+  }
+
+  .settings-group {
+    margin: 24px 0 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+
+  .settings-group:has(.takeout-section),
+  .settings-group:has(.danger-section) {
+    display: none !important;
+  }
+
+  .group-title {
+    margin: 0 0 4px !important;
+    padding: 8px 0 !important;
+    border: none !important;
+    color: var(--kk-on-surface) !important;
+    font-family: $keep-font !important;
+    font-size: 24px !important;
+    font-weight: 400 !important;
+
+    .material-symbols-outlined { display: none !important; }
+  }
+
+  .section-desc,
+  .preference-desc,
+  .permission-desc {
+    color: var(--kk-on-variant) !important;
+    font-family: $keep-text-font !important;
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+  }
+
+  .settings-section {
+    margin-top: 16px !important;
+    padding-top: 0 !important;
+    border-top: none !important;
+  }
+
+  .section-title,
+  .settings-section h3 {
+    color: var(--kk-on-surface) !important;
+    font-family: $keep-font !important;
+    font-size: 16px !important;
+    font-weight: 500 !important;
+  }
+
+  // Auch für app-keep-reminder-settings, dort greifen die Upstream-Styles nicht.
+  .preferences-list { display: flex; flex-direction: column; }
+  .preference-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+  .preference-row,
+  .permission-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-direction: row !important;
+    gap: 16px;
+    min-height: 48px;
+    padding: 10px 0 !important;
+    border-top: none !important;
+
+    > .preference-info, > .permission-info { flex: 1 1 auto; }
+    > select { max-width: 50%; }
+  }
+
+  .preference-label,
+  .permission-label {
+    color: var(--kk-on-surface) !important;
+    font-family: $keep-text-font !important;
+    font-size: 14px !important;
+    font-weight: 400 !important;
+  }
+
+  // Kontrollkästchen „Aktiviert/Deaktiviert“ als Schalter (Material 3, 52 × 32).
+  .toggle-label {
+    flex-shrink: 0;
+
+    .toggle-text { display: none !important; }
+
+    input[type="checkbox"] {
+      position: relative;
+      width: 52px !important;
+      height: 32px !important;
+      margin: 0 !important;
+      border: 2px solid var(--kk-outline);
+      border-radius: 16px;
+      background: var(--kk-container);
+      appearance: none;
+      -webkit-appearance: none;
+      cursor: pointer;
+      transition: background-color .15s ease, border-color .15s ease;
+
+      &::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 6px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--kk-outline);
+        transform: translateY(-50%);
+        transition: left .15s ease, width .15s ease, height .15s ease, background-color .15s ease;
+      }
+
+      &:checked {
+        border-color: var(--kk-primary);
+        background: var(--kk-primary);
+
+        &::before {
+          left: 22px;
+          width: 24px;
+          height: 24px;
+          background: var(--kk-switch-thumb-on, var(--kk-on-primary));
+        }
+      }
+
+      &:disabled { opacity: .38; cursor: default; }
+      &:focus-visible { outline: 2px solid var(--kk-primary); outline-offset: 2px; }
+    }
+  }
+
+  select,
+  input[type="time"],
+  input[type="text"],
+  input[type="url"],
+  input[type="email"],
+  input[type="password"] {
+    min-height: 40px;
+    padding: 0 12px !important;
+    border: 1px solid var(--kk-outline) !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    color: var(--kk-on-surface) !important;
+    font-family: $keep-text-font !important;
+    font-size: 14px !important;
+    color-scheme: var(--kk-color-scheme);
+
+    &:focus { border-color: var(--kk-primary) !important; outline: none !important; }
+  }
+
+  select option { background: var(--kk-menu); color: var(--kk-on-surface); }
+
+  .btn-secondary,
+  .btn-text {
+    min-height: 40px;
+    padding: 0 16px !important;
+    border: 1px solid var(--kk-outline) !important;
+    border-radius: 20px !important;
+    background: transparent !important;
+    color: var(--kk-primary) !important;
+    font-family: $keep-font !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+
+    &:hover:not(:disabled) { background: var(--kk-primary-hover) !important; }
+  }
+
+  .segmented-control {
+    border: 1px solid var(--kk-outline) !important;
+    border-radius: 20px !important;
+    overflow: hidden;
+    background: transparent !important;
+
+    button {
+      border: none !important;
+      background: transparent !important;
+      color: var(--kk-on-surface) !important;
+      font-family: $keep-font !important;
+
+      & + button { border-left: 1px solid var(--kk-outline) !important; }
+      &.active { background: var(--kk-secondary-container) !important; color: var(--kk-on-secondary-container) !important; }
+    }
+  }
+
+  .keep-inline-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+}

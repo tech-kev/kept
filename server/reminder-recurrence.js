@@ -49,12 +49,13 @@ function nextRepeatDueAt(dueAtUtc, repeatRule, timezone = 'UTC', nowMs = Date.no
   const anchorLocal = partsAt(scheduleAnchor.getTime(), zone);
   const milliseconds = scheduleAnchor.getUTCMilliseconds();
   const type = repeatRule.type;
-  if (!['daily', 'weekly', 'monthly', 'custom_days'].includes(type)) return null;
+  // Fork tech-kev (SOF-106): 'yearly' wie in Google Keep, 29.02. fällt in anderen Jahren auf den 28.02.
+  if (!['daily', 'weekly', 'monthly', 'yearly', 'custom_days'].includes(type)) return null;
   const interval = type === 'daily' ? 1 : type === 'weekly' ? 7 : type === 'custom_days'
     ? Math.max(1, Math.floor(Number(repeatRule.intervalDays) || 1)) : 0;
   for (let guard = 0; guard < 100000; guard += 1) {
-    if (type === 'monthly') {
-      const firstOfNextMonth = new Date(Date.UTC(local.year, local.month, 1));
+    if (type === 'monthly' || type === 'yearly') {
+      const firstOfNextMonth = new Date(Date.UTC(local.year, local.month - 1 + (type === 'yearly' ? 12 : 1), 1));
       const lastDay = new Date(Date.UTC(firstOfNextMonth.getUTCFullYear(), firstOfNextMonth.getUTCMonth() + 1, 0)).getUTCDate();
       local = { ...local, year: firstOfNextMonth.getUTCFullYear(), month: firstOfNextMonth.getUTCMonth() + 1,
         day: Math.min(anchorLocal.day, lastDay), hour: anchorLocal.hour, minute: anchorLocal.minute, second: anchorLocal.second };

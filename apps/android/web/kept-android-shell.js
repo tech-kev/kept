@@ -4,6 +4,7 @@
  * Ergänzt kept-android.css um Zustände, die sich nur zur Laufzeit erkennen lassen:
  *   - kept-android-keyboard-open:  die Bildschirmtastatur ist offen
  *   - kept-android-compose-active: der Vollbild-Editor (mobile-compose-mode) ist offen
+ *   - kept-android-scrolled:       die Notizen sind unter die Suchleiste gescrollt (SOF-106)
  * Im Editor übernimmt die Navigationsleiste die Notizfarbe (Plugin KeptSystemUi),
  * die Statussymbole folgen dem Kept-Theme (Plugin SystemBars).
  */
@@ -44,8 +45,34 @@
     toggleOnRoots(KEYBOARD_CLASS, false);
   }
 
+  // Neue Notiz (SOF-106): wie in Google Keep gleich mit Cursor im Text und offener Tastatur.
+  function focusNewNote(editor) {
+    var focus = function () {
+      var body = editor.querySelector('.note-body:not(.ph)[contenteditable="true"]');
+      if (!(body instanceof HTMLElement) || !document.contains(body)) return;
+      if (document.activeElement !== body) body.focus({ preventScroll: true });
+      var keyboard = plugin('Keyboard');
+      if (keyboard && typeof keyboard.show === 'function') keyboard.show().catch(function () {});
+    };
+    setTimeout(focus, 150);
+    setTimeout(focus, 450);
+  }
+
+  function isNewNote(editor) {
+    return !!editor.querySelector('.note-container.mobile-new-note-empty');
+  }
+
+  // Liegen Notizen unter der Suchleiste, bekommt sie wie in Keep einen Hintergrund (SOF-106).
+  var SCROLLED_CLASS = 'kept-android-scrolled';
+  function updateScrolled(event) {
+    var target = event && event.target;
+    var element = !target || target === document ? document.scrollingElement : target;
+    if (!(element instanceof Element) || (element !== document.scrollingElement && !element.querySelector('app-notes'))) return;
+    root.classList.toggle(SCROLLED_CLASS, element.scrollTop > 4);
+  }
+
   // Beim Öffnen des Editors setzt Angular den Fokus ins Textfeld. Auf dem Telefon
-  // soll die Tastatur aber erst nach einem Tipp erscheinen.
+  // soll die Tastatur bei vorhandenen Notizen aber erst nach einem Tipp erscheinen.
   function suppressAutofocus() {
     hideKeyboard();
     requestAnimationFrame(hideKeyboard);
@@ -106,7 +133,10 @@
     if (!document.body) return;
     var editor = document.querySelector(COMPOSE_SELECTOR);
     var composeOpen = !!editor;
-    if (composeOpen && !composeWasOpen) suppressAutofocus();
+    if (composeOpen && !composeWasOpen) {
+      if (isNewNote(editor)) focusNewNote(editor);
+      else suppressAutofocus();
+    }
     updateNavigationBar(editor, composeOpen !== composeWasOpen);
     updateBarStyle(composeOpen);
     composeWasOpen = composeOpen;
@@ -142,6 +172,7 @@
       subtree: true
     });
     window.addEventListener('resize', schedule, { passive: true });
+    document.addEventListener('scroll', updateScrolled, { passive: true, capture: true });
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', schedule, { passive: true });
       window.visualViewport.addEventListener('scroll', schedule, { passive: true });

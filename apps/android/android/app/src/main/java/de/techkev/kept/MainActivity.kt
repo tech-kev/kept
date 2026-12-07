@@ -16,6 +16,7 @@ import de.techkev.kept.plugins.KeptGeofencePlugin
 import de.techkev.kept.plugins.KeptLanguagePlugin
 import de.techkev.kept.plugins.KeptModelManagerPlugin
 import de.techkev.kept.plugins.KeptShareIntentsPlugin
+import de.techkev.kept.plugins.KeptShareTextPlugin
 import de.techkev.kept.plugins.KeptSmartCapturePlugin
 import de.techkev.kept.plugins.KeptSystemUiPlugin
 import de.techkev.kept.plugins.KeptTimeRemindersPlugin
@@ -33,6 +34,7 @@ import de.techkev.kept.widget.WidgetAuth
 import de.techkev.kept.widget.WidgetIntents
 import de.techkev.kept.widget.WidgetUpdates
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import de.techkev.kept.workspace.WorkspaceEvents
 
 /** Hauptfenster: Capacitor-WebView mit dem gebündelten Kept-Frontend. */
@@ -87,6 +89,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(KeptConnectionHeadersPlugin::class.java)
         registerPlugin(KeptSmartCapturePlugin::class.java)
         registerPlugin(KeptModelManagerPlugin::class.java)
+        registerPlugin(KeptShareTextPlugin::class.java)
 
         drawEdgeToEdge()
         // Nach einer Neuerstellung (z. B. Drehen) wurde der Intent schon verarbeitet.
@@ -102,6 +105,7 @@ class MainActivity : BridgeActivity() {
             webView.isVerticalScrollBarEnabled = false
             webView.isHorizontalScrollBarEnabled = false
             webView.scrollBarStyle = WebView.SCROLLBARS_INSIDE_OVERLAY
+            applySystemFontScale(webView)
         }
         bridge?.addWebViewListener(object : WebViewListener() {
             override fun onPageLoaded(webView: WebView) {
@@ -111,8 +115,19 @@ class MainActivity : BridgeActivity() {
         WorkspaceEvents.register(frontendWaker)
     }
 
+    /**
+     * Schrift wie in nativen Apps (SOF-106): Die WebView folgt der Schriftgröße
+     * aus den Android-Einstellungen. Ohne das war Kept bei „klein“ deutlich
+     * größer als Google Keep.
+     */
+    private fun applySystemFontScale(webView: WebView) {
+        val zoom = (resources.configuration.fontScale * 100).roundToInt().coerceIn(50, 200)
+        if (webView.settings.textZoom != zoom) webView.settings.textZoom = zoom
+    }
+
     override fun onResume() {
         super.onResume()
+        bridge?.webView?.let { webView -> applySystemFontScale(webView) }
         bridge?.webView?.let { webView ->
             WidgetAuth.syncFrom(webView) { context -> ServerReminderSync.onSessionChanged(context, syncImmediately = false) }
         }

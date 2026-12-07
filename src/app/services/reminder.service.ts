@@ -695,7 +695,8 @@ export class ReminderService {
       try { parsed = JSON.parse(value); } catch { return null; }
     }
     const type = parsed?.type;
-    if (!['none', 'daily', 'weekly', 'monthly', 'custom_days'].includes(type)) return null;
+    // Fork tech-kev (SOF-106): 'yearly' ergänzt.
+    if (!['none', 'daily', 'weekly', 'monthly', 'yearly', 'custom_days'].includes(type)) return null;
     const intervalDays = Number(parsed.intervalDays || 0);
     if (type === 'none' && !parsed.moveToTopOnTrigger) return null;
     return {
@@ -726,6 +727,7 @@ export class ReminderService {
       if (repeat.type === 'daily') next.setUTCDate(next.getUTCDate() + 1);
       else if (repeat.type === 'weekly') next.setUTCDate(next.getUTCDate() + 7);
       else if (repeat.type === 'monthly') next.setUTCMonth(next.getUTCMonth() + 1);
+      else if (repeat.type === 'yearly') next.setUTCFullYear(next.getUTCFullYear() + 1);
       else next.setUTCDate(next.getUTCDate() + Math.max(1, Number(repeat.intervalDays || 1)));
     }
     return next.toISOString();

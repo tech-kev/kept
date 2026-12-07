@@ -1,0 +1,37 @@
+<!-- Fork tech-kev (SOF-106): Vorschläge und Tageszeiten für Erinnerungen. Styles: fork-keep-look.scss (Einstellungen). -->
+<div class="settings-group keep-reminder-settings">
+  <h2 class="group-title">{{ 'keep_settings.reminders' | translate }}</h2>
+  <div class="preferences-list">
+    @for (preset of forkUi.reminderPresets; track $index; let index = $index) {
+      <div class="preference-row">
+        <div class="preference-info">
+          <span class="preference-label">{{ 'keep_settings.reminder_suggestion' | translate: { number: index + 1 } }}</span>
+          <span class="preference-desc">{{ 'keep_settings.reminder_suggestion_description' | translate }}</span>
+        </div>
+        <div class="keep-inline-controls">
+          <select [value]="preset.day" (change)="setDay(index, $any($event.target).value)" [attr.aria-label]="'keep_settings.day' | translate">
+            @for (day of days; track day) {
+              <option [value]="day" [selected]="day === preset.day">{{ dayLabel(day) }}</option>
+            }
+          </select>
+          <input type="time" [value]="preset.time" (change)="setTime(index, $any($event.target).value)" [attr.aria-label]="'keep_settings.time' | translate">
+        </div>
+      </div>
+    }
+    @for (slot of slots; track slot.key) {
+      <div class="preference-row">
+        <div class="preference-info">
+          <span class="preference-label">{{ slot.label | translate }}</span>
+          <span class="preference-desc">{{ 'keep_settings.time_slot_description' | translate }}</span>
+        </div>
+        <input type="time" [value]="forkUi.reminderTimeSlots[slot.key]" (change)="setSlot(slot.key, $any($event.target).value)" [attr.aria-label]="slot.label | translate">
+      </div>
+    }
+    <div class="preference-row">
+      <div class="preference-info">
+        <span class="preference-label">{{ 'keep_settings.reset_reminder_defaults' | translate }}</span>
+      </div>
+      <button type="button" class="btn-secondary" (click)="forkUi.resetReminderDefaults()">{{ 'keep_settings.reset' | translate }}</button>
+    </div>
+  </div>
+</div>

@@ -42,5 +42,14 @@ class RecurrenceTest {
     @Test fun monthlyAcrossYear() =
         assertEquals("2027-01-31T23:00:00.000Z", next("2026-12-31T23:00:00.000Z", """{"type":"monthly"}""", "UTC", "2027-01-01T00:00:00.000Z"))
 
+    // Fork tech-kev (SOF-106): jährlich, Werte wie server/reminder-recurrence-yearly.test.js.
+    @Test fun yearlySameDayNextYear() =
+        assertEquals("2027-12-08T07:00:00.000Z", next("2026-12-08T07:00:00.000Z", """{"type":"yearly"}""", "Europe/Berlin", "2026-12-08T07:00:01.000Z"))
+
+    @Test fun yearlyLeapDayClampsAndReturns() {
+        assertEquals("2029-02-28T08:00:00.000Z", next("2028-02-29T08:00:00.000Z", """{"type":"yearly"}""", "UTC", "2028-02-29T09:00:00.000Z"))
+        assertEquals("2032-02-29T08:00:00.000Z", next("2031-02-28T08:00:00.000Z", """{"type":"yearly"}""", "UTC", "2031-03-01T00:00:00.000Z", "2028-02-29T08:00:00.000Z"))
+    }
+
     @Test fun noneIsNotARule() = assertEquals(null, Recurrence.parseRule("""{"type":"none"}"""))
 }

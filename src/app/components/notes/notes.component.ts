@@ -774,7 +774,8 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   buildMasonry() {
     if (!this.mainContainer || !this.noteEl) return
-    let gutter = 10
+    // Fork tech-kev (SOF-106): Auf dem Telefon wie Google Keep 8 dp zwischen den Karten.
+    let gutter = this.nativePhoneLayout ? 8 : 10
     const container = this.mainContainer.nativeElement
     const containerStyle = getComputedStyle(container)
     const containerPadding = parseFloat(containerStyle.paddingLeft) + parseFloat(containerStyle.paddingRight)

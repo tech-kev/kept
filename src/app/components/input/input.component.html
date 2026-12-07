@@ -181,7 +181,7 @@
           </div>
           <div class="mobile-icon alarm" [class.alarm-active]="!!getActiveReminder()"
             (click)="alarmIconTapped($event)">
-            <span class="material-symbols-outlined">{{ !!getActiveReminder() ? 'notifications_active' : 'notifications' }}</span>
+            <span class="material-symbols-outlined">{{ !!getActiveReminder() ? 'notifications_active' : 'add_alert' }}</span>
           </div>
           <div class="mobile-icon archive" (click)="isArchived = !isArchived;saveNote()">
             <span class="material-symbols-outlined">{{isArchived ? 'unarchive' : 'archive'}}</span>
@@ -360,75 +360,132 @@
     </div>
 
     <!--? Mobile Bottom Bar -->
-    <div class="mobile-bottom-bar">
+    <!-- Fork tech-kev (SOF-106): Leiste wie Google Keep. Links „+“ (Bilder, Zeichnung, Liste, Anhänge),
+         Farbe und Format, rechts Rückgängig, Wiederholen und „⋮“. Mitarbeitende, Bild, Anhang und
+         Liste stehen jetzt in den Bottom Sheets darunter. -->
+    <div class="mobile-bottom-bar keep-bottom-bar">
       @if (showTextFormatting && canFormatText()) {
-        <div class="text-format-toolbar mobile-format-toolbar" (pointerdown)="$event.preventDefault()" (mousedown)="$event.preventDefault()" (click)="$event.stopPropagation()">
-          <button type="button" (click)="applyTextFormat('h1',$event)">H1</button>
-          <button type="button" (click)="applyTextFormat('h2',$event)">H2</button>
-          <button type="button" class="body-format" (click)="applyTextFormat('body',$event)">Aa</button>
-      <button type="button" class="code-format" (click)="insertCodeBlock($event)" [attr.title]="'code.block' | translate">{{ 'code.block' | translate }}</button>
-          <span></span>
-          <button type="button" class="bold" (click)="applyTextFormat('bold',$event)">B</button>
-          <button type="button" class="italic" (click)="applyTextFormat('italic',$event)">I</button>
-          <button type="button" class="underline" (click)="applyTextFormat('underline',$event)">U</button>
-      <button type="button" class="highlight-format" [attr.aria-label]="'input.highlight_text' | translate" [attr.title]="'input.highlight_text' | translate"
-        [attr.aria-pressed]="selectionIsHighlighted()" (click)="toggleTextHighlight($event)">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 16 9-12 6 5-9 12-6-5Z M3 21h7 M7 14l6 5"/></svg>
-      </button>
-          <button type="button" class="clear-format" [attr.aria-label]="'input.clear_formatting' | translate" [attr.title]="'input.clear_formatting' | translate"
-            (click)="applyTextFormat('clear',$event)">{{ 'input.clear' | translate }}</button>
+        <div class="text-format-toolbar mobile-format-toolbar keep-format-toolbar" (pointerdown)="$event.preventDefault()" (mousedown)="$event.preventDefault()" (click)="$event.stopPropagation()">
+          <button type="button" class="h1-format" (click)="applyTextFormat('h1',$event)" aria-label="H1"><span class="material-symbols-outlined">format_h1</span></button>
+          <button type="button" class="h2-format" (click)="applyTextFormat('h2',$event)" aria-label="H2"><span class="material-symbols-outlined">format_h2</span></button>
+          <button type="button" class="body-format" (click)="applyTextFormat('body',$event)" aria-label="Aa"><span class="material-symbols-outlined">match_case</span></button>
+          <span class="keep-format-divider"></span>
+          <button type="button" class="bold" (click)="applyTextFormat('bold',$event)" aria-label="B"><span class="material-symbols-outlined">format_bold</span></button>
+          <button type="button" class="italic" (click)="applyTextFormat('italic',$event)" aria-label="I"><span class="material-symbols-outlined">format_italic</span></button>
+          <button type="button" class="underline" (click)="applyTextFormat('underline',$event)" aria-label="U"><span class="material-symbols-outlined">format_underlined</span></button>
+          <button type="button" class="highlight-format" [attr.aria-label]="'input.highlight_text' | translate"
+            [attr.aria-pressed]="selectionIsHighlighted()" (click)="toggleTextHighlight($event)"><span class="material-symbols-outlined">ink_highlighter</span></button>
+          <button type="button" class="code-format" (click)="insertCodeBlock($event)" [attr.aria-label]="'code.block' | translate"><span class="material-symbols-outlined">code</span></button>
+          <button type="button" class="clear-format" [attr.aria-label]="'input.clear_formatting' | translate"
+            (click)="applyTextFormat('clear',$event)"><span class="material-symbols-outlined">format_clear</span></button>
+          <button type="button" class="close-format" [attr.aria-label]="'common.close' | translate" (click)="closeTextFormatting()"><span class="material-symbols-outlined">close</span></button>
         </div>
       }
       <div class="left-icons">
-        <div *ngIf="!auth.isLocal" #collaboratorMenuTtBtnMobile class="mobile-icon colab" (click)="openCollaboratorMenu(collaboratorMenuTtBtnMobile,collaboratorMenuTt)" [attr.title]="'input.collaborator' | translate">
-          <div class="glyph colab"></div>
-        </div>
-        <div class="mobile-icon image" (mousedown)="rememberBodySelection()" (click)="openImagePicker($event)" [attr.title]="'input.add_image' | translate">
-          <div class="glyph picture"></div>
-        </div>
-        <div class="mobile-icon attachment" (click)="openAttachmentPicker($event)" [attr.title]="'common.attachments' | translate">
-          <div class="glyph attachment"></div>
+        <button type="button" class="mobile-icon keep-add" [attr.aria-label]="'keep_note.add' | translate" (mousedown)="rememberBodySelection()" (click)="openKeepSheet('add', $event)">
+          <span class="material-symbols-outlined">add_box</span>
+        </button>
+        <div #colorMenuTtBtnMobile class="mobile-icon color" role="button" (click)="openTooltip(colorMenuTtBtnMobile,colorMenuTt)" [attr.aria-label]="'backgrounds.options' | translate">
+          <span class="material-symbols-outlined">palette</span>
         </div>
         <button type="button" class="mobile-icon format" [class.active]="showTextFormatting" [disabled]="!canFormatText()"
-          (pointerdown)="$event.preventDefault()" (mousedown)="$event.preventDefault()" (click)="toggleTextFormatting($event)" [attr.title]="'input.formatting_options' | translate">A</button>
-        @let inChecklistMobile = !!cursorChecklistId();
-        @let checklistLabelMobile = checklistToggleLabel();
-        <div class="mobile-icon check checklist-action" role="button" tabindex="0" [class.active]="inChecklistMobile"
-          [attr.aria-label]="checklistLabelMobile" [attr.title]="checklistLabelMobile"
-          (mousedown)="$event.preventDefault(); rememberBodySelection()" (click)="toggleChecklist()"
-          (keydown.enter)="$event.preventDefault(); toggleChecklist()" (keydown.space)="$event.preventDefault(); toggleChecklist()">
-          <div class="glyph check"></div>
-        </div>
-        <div #colorMenuTtBtnMobile class="mobile-icon color" (click)="openTooltip(colorMenuTtBtnMobile,colorMenuTt)" [attr.title]="'backgrounds.options' | translate">
-          <div class="glyph color"></div>
-        </div>
+          (pointerdown)="$event.preventDefault()" (mousedown)="$event.preventDefault()" (click)="toggleTextFormatting($event)" [attr.aria-label]="'input.formatting_options' | translate">
+          <span class="material-symbols-outlined">text_format</span>
+        </button>
       </div>
-      <div class="timestamp">
-        @if (noteTimestamps; as timestamps) {
-          @if (timestamps.created) {
-            <button type="button" class="timestamp-toggle" [attr.aria-expanded]="showCreatedTime"
-              [attr.aria-controls]="'mobile-note-created-time-' + noteToEdit.id"
-              [attr.aria-label]="((lastEditedTime) || ('input.edited_just_now' | translate)) + '. ' + ('input.show_creation_date' | translate)"
-              (click)="$event.stopPropagation(); showCreatedTime = !showCreatedTime"
-              (blur)="showCreatedTime = false" (keydown.escape)="$event.stopPropagation(); showCreatedTime = false">
-              {{(lastEditedTime) || ('input.edited_just_now' | translate)}}
-            </button>
-            @if (showCreatedTime) {
-              <span class="created-time-pill mobile-created-time" role="status" [id]="'mobile-note-created-time-' + noteToEdit.id">
-                <time [attr.datetime]="timestamps.createdIso">{{ 'input.created_on_datetime' | translate: { datetime: timestamps.created } }}</time>
-              </span>
-            }
-          } @else {
-            {{(lastEditedTime) || ('input.edited_just_now' | translate)}}
-          }
-        } @else {
-          {{(lastEditedTime) || ('input.edited_just_now' | translate)}}
-        }
-      </div>
-      <div #moreMenuTtBtnMobile class="mobile-icon more" (click)="openTooltip(moreMenuTtBtnMobile,moreMenuTt)" [attr.title]="'common.more' | translate">
-        <div class="glyph more"></div>
+      <div class="right-icons">
+        <button type="button" class="mobile-icon history" [attr.aria-label]="'common.undo' | translate"
+          (pointerdown)="runTextHistory('undo',$event)"><span class="material-symbols-outlined">undo</span></button>
+        <button type="button" class="mobile-icon history" [attr.aria-label]="'input.redo' | translate"
+          (pointerdown)="runTextHistory('redo',$event)"><span class="material-symbols-outlined">redo</span></button>
+        <div #moreMenuTtBtnMobile class="mobile-icon more" role="button" (click)="openKeepSheet('more', $event)" [attr.aria-label]="'common.more' | translate">
+          <span class="material-symbols-outlined">more_vert</span>
+        </div>
       </div>
     </div>
+
+    <!-- Fork tech-kev (SOF-106): Bottom Sheets „+“ und „⋮“ wie in Google Keep. -->
+    <input #cameraInput class="image-input" type="file" accept="image/*" capture="environment" (change)="cameraInputChange($event)" hidden>
+    @if (keepSheet === 'add') {
+      <app-keep-sheet (closed)="keepSheet = null">
+        <button type="button" class="kk-sheet-item" (click)="keepSheet = null; takePhoto(cameraInput)">
+          <span class="material-symbols-outlined">photo_camera</span><span class="kk-label">{{ 'keep_note.take_photo' | translate }}</span>
+        </button>
+        <button type="button" class="kk-sheet-item" (click)="keepSheet = null; openImagePicker($event)">
+          <span class="material-symbols-outlined">image</span><span class="kk-label">{{ 'keep_note.add_image' | translate }}</span>
+        </button>
+        @if (showMobileNewNoteStarters()) {
+          <button type="button" class="kk-sheet-item" (click)="keepSheet = null; startMobileDrawing($event)">
+            <span class="material-symbols-outlined">brush</span><span class="kk-label">{{ 'input.drawing' | translate }}</span>
+          </button>
+        }
+        <button type="button" class="kk-sheet-item" (click)="keepSheet = null; toggleChecklist()">
+          <span class="material-symbols-outlined">check_box</span><span class="kk-label">{{ 'keep_note.checkboxes' | translate }}</span>
+        </button>
+        <button type="button" class="kk-sheet-item" (click)="keepSheet = null; openAttachmentPicker($event)">
+          <span class="material-symbols-outlined">attach_file</span><span class="kk-label">{{ 'keep_note.attach_file' | translate }}</span>
+        </button>
+      </app-keep-sheet>
+    }
+    @if (keepSheet === 'more') {
+      <app-keep-sheet (closed)="keepSheet = null">
+        <div class="kk-sheet-title">{{ lastEditedTime || ('input.edited_just_now' | translate) }}</div>
+        @if (noteTimestamps?.created; as created) {
+          <div class="kk-sheet-subtitle">{{ 'input.created_on_datetime' | translate: { datetime: created } }}</div>
+        }
+        <button type="button" class="kk-sheet-item" (click)="openFindInNote()">
+          <span class="material-symbols-outlined">search</span><span class="kk-label">{{ 'keep_note.find_in_note' | translate }}</span>
+        </button>
+        @if (!moreMenuEls.copy.disabled) {
+          <button type="button" class="kk-sheet-item" (click)="keepSheet = null; moreMenu(moreMenuTt).clone()">
+            <span class="material-symbols-outlined">content_copy</span><span class="kk-label">{{ 'notes.make_a_copy' | translate }}</span>
+          </button>
+        }
+        <button type="button" class="kk-sheet-item" (click)="shareCurrentNote()">
+          <span class="material-symbols-outlined">share</span><span class="kk-label">{{ 'keep_note.send' | translate }}</span>
+        </button>
+        @if (!auth.isLocal) {
+          <button type="button" class="kk-sheet-item" (click)="keepSheet = null; openCollaboratorMenu(moreMenuTtBtnMobile, collaboratorMenuTt)">
+            <span class="material-symbols-outlined">person_add</span><span class="kk-label">{{ 'keep_note.add_person' | translate }}</span>
+          </button>
+        }
+        <button type="button" class="kk-sheet-item" (click)="keepSheet = null; openTooltip(moreMenuTtBtnMobile, labelMenuTt)">
+          <span class="material-symbols-outlined">label</span><span class="kk-label">{{ 'common.labels' | translate }}</span>
+        </button>
+        <button type="button" class="kk-sheet-item" (click)="keepSheet = null; openTooltip(moreMenuTtBtnMobile, binderMenuTt)">
+          <span class="material-symbols-outlined">folder</span><span class="kk-label">{{ 'binders.move_to_binder' | translate }}</span>
+        </button>
+        @if (isEditing && !isSharedNoteForCurrentUser() && !noteToEdit.locked) {
+          <button type="button" class="kk-sheet-item" (click)="keepSheet = null; lockCurrentNote(moreMenuTt)">
+            <span class="material-symbols-outlined">lock</span><span class="kk-label">{{ 'input.lock_note' | translate }}</span>
+          </button>
+        }
+        @if (isEditing && !isSharedNoteForCurrentUser() && noteToEdit.locked) {
+          <button type="button" class="kk-sheet-item" (click)="keepSheet = null; relockCurrentNote(moreMenuTt)">
+            <span class="material-symbols-outlined">lock</span><span class="kk-label">{{ 'input.relock_note' | translate }}</span>
+          </button>
+          <button type="button" class="kk-sheet-item" (click)="keepSheet = null; changeCurrentNoteLock(moreMenuTt)">
+            <span class="material-symbols-outlined">password</span><span class="kk-label">{{ 'input.change_passcode' | translate }}</span>
+          </button>
+          <button type="button" class="kk-sheet-item" (click)="keepSheet = null; removeCurrentNoteLock(moreMenuTt)">
+            <span class="material-symbols-outlined">lock_open</span><span class="kk-label">{{ 'input.remove_lock' | translate }}</span>
+          </button>
+        }
+        @if (!moreMenuEls.delete.disabled) {
+          <button type="button" class="kk-sheet-item" (click)="keepSheet = null; moreMenu(moreMenuTt).trash()">
+            <span class="material-symbols-outlined">delete</span>
+            <span class="kk-label">{{ (isSharedNoteForCurrentUser() && !noteToEdit.sharedBinder) ? ('input.unshare_this_with_me' | translate) : ('common.delete' | translate) }}</span>
+          </button>
+        }
+      </app-keep-sheet>
+    }
+    @if (keepReminderOpen) {
+      <app-keep-reminder [mode]="keepReminderMode" [anchor]="keepReminderAnchor" [existing]="keepReminderExisting"
+        (saved)="keepReminderSaved($event)" (removed)="keepReminderRemoved()" (closed)="closeKeepReminder()"></app-keep-reminder>
+    }
+    @if (findInNoteOpen) {
+      <app-keep-note-find [root]="noteContainer.nativeElement" (closed)="findInNoteOpen = false"></app-keep-note-find>
+    }
   } @else if (isTrashed) {
 
     <div class="icons-container min">
@@ -1021,6 +1078,11 @@
   <div [hidden]="moreMenuEls.copy.disabled" (click)="moreMenu(moreMenuTt).clone()">
     {{ 'notes.make_a_copy' | translate }}
   </div>
+  <!-- Fork tech-kev (SOF-110): Suchen und Senden wie in der App. -->
+  @if (isEditing) {
+    <div (click)="Shared.closeTooltip(moreMenuTt); openFindInNote()">{{ 'keep_note.find_in_note' | translate }}</div>
+  }
+  <div (click)="Shared.closeTooltip(moreMenuTt); shareCurrentNote()">{{ 'keep_note.send' | translate }}</div>
   @if (isEditing && !isSharedNoteForCurrentUser() && !noteToEdit.locked) {
     <div (click)="lockCurrentNote(moreMenuTt)">{{ 'input.lock_note' | translate }}</div>
   }

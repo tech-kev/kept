@@ -1,5 +1,6 @@
 export type ReminderStatus = 'pending' | 'fired' | 'dismissed' | 'snoozed';
-export type ReminderRepeatType = 'none' | 'daily' | 'weekly' | 'monthly' | 'custom_days';
+// Fork tech-kev (SOF-106): 'yearly' ergänzt.
+export type ReminderRepeatType = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom_days';
 
 export interface ReminderRepeatRule {
   type: ReminderRepeatType;
