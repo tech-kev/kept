@@ -398,7 +398,7 @@
     "keep_reminder.upcoming": "Next",
     "keep_settings.day": "Day",
     "keep_settings.move_to_top": "Move note to the top when a reminder fires",
-    "keep_settings.move_to_top_description": "Applies to every reminder you set or change on this device.",
+    "keep_settings.move_to_top_description": "Applies to every reminder on your account, on all devices.",
     "keep_settings.reminder_suggestion": "Suggestion {{number}}",
     "keep_settings.reminder_suggestion_description": "Shown under “Remind me later”.",
     "keep_settings.reminders": "Reminders",
