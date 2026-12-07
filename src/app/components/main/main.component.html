@@ -1,5 +1,4 @@
 <app-navbar></app-navbar>
-<app-update-banner></app-update-banner>
 @if (auth.isLocal && backups.reminderDue) {
   <aside role="status" class="offline-sync-state">
     <a routerLink="/settings">{{ 'main.keep_a_backup_of_your_device_notes' | translate }}</a>
