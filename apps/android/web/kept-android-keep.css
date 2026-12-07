@@ -252,7 +252,6 @@ body .snackbar-container .action {
   text-transform: none !important;
 }
 
-body .update-banner,
 body app-managed-notice-banner > * {
   border: 1px solid var(--kk-card-outline) !important;
   border-radius: 12px !important;
