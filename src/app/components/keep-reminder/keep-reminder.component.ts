@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, HostBinding, HostListener, Input, OnInit, Output } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostBinding, HostListener, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { ReminderRepeatRule, ReminderRepeatType } from 'src/app/interfaces/reminder';
 import { uiLocale, uiPlural, uiText } from 'src/app/i18n/messages';
 import { ForkUiPreferencesService, ReminderPreset, ReminderTimeSlots } from 'src/app/services/fork-ui-preferences.service';
@@ -46,7 +46,7 @@ const PRESET_WEEKDAYS: Record<string, number> = {
   styleUrls: ['./keep-reminder.component.scss'],
   standalone: false
 })
-export class KeepReminderComponent implements OnInit {
+export class KeepReminderComponent implements OnInit, OnDestroy {
   /** sheet = Telefon (Bottom Sheet), menu = Browser (Menü am Auslöser). */
   @Input() mode: 'sheet' | 'menu' = 'sheet';
   @Input() anchor?: HTMLElement | null;
@@ -92,6 +92,9 @@ export class KeepReminderComponent implements OnInit {
   constructor(private host: ElementRef<HTMLElement>, private forkUi: ForkUiPreferencesService, private preferences: UserPreferencesService) {}
 
   ngOnInit() {
+    // Am <body> hängen: Im Browser ist das Editor-Fenster transformiert, dort wäre
+    // position: fixed sonst relativ zum Fenster statt zum Bildschirm.
+    document.body.appendChild(this.host.nativeElement);
     if (this.existing?.dueAtUtc) {
       this.applyExisting(this.existing);
       this.view = 'dialog';
@@ -100,6 +103,10 @@ export class KeepReminderComponent implements OnInit {
       this.view = this.presetRows().length ? 'presets' : 'dialog';
     }
     this.positionMenu();
+  }
+
+  ngOnDestroy() {
+    this.host.nativeElement.remove();
   }
 
   // ---------------------------------------------------------------------------

@@ -15,16 +15,27 @@ Plugin-Schnittstellen, die das Frontend von der offiziellen Kept-App erwartet
 | Bereich | Was die App kann |
 |---|---|
 | Server | Server-Adresse einrichten, HTTP im Heimnetz nach Rückfrage, eigene CAs (Nutzerzertifikate) |
-| Nur auf dem Gerät | Notizen ohne Server, vollständige Sicherung und Wiederherstellung, späterer Umzug auf einen Server (Anmeldung per Passwort, 2FA oder SSO) |
+| Nur auf dem Gerät¹ | Notizen ohne Server, vollständige Sicherung und Wiederherstellung, späterer Umzug auf einen Server (Anmeldung per Passwort, 2FA oder SSO) |
 | Erinnerungen | minutengenaue Wecker (auch wiederkehrend, gleiche Regeln wie der Server), Nachholen verpasster Termine, Benachrichtigungen bleiben nach Neustart erhalten. Im Web gesetzte Erinnerungen holt die App auch geschlossen ab: beim Verlassen der App und danach alle 15 Minuten, sobald Netz da ist (`reminders/ServerReminderSync.kt`) |
-| Ortserinnerungen | Ankommen/Verlassen über Geofences plus Überwachungsdienst, Ortssuche (gespeicherte Orte, Adressen, OpenStreetMap), Kartenvorschau |
+| Ortserinnerungen¹ | Ankommen/Verlassen über Geofences plus Überwachungsdienst, Ortssuche (gespeicherte Orte, Adressen, OpenStreetMap), Kartenvorschau |
 | Teilen | Text, Links, Bilder und Dateien aus anderen Apps werden zur Notiz, auch offline |
 | Widgets | Listen-Widget (zuletzt, angepinnt, Label, Binder) mit Abhaken und Schnellerfassung inkl. Foto; Einzelnotiz-Widget |
 | Gateways | eigene HTTP-Header (z. B. Cloudflare Access) und Client-Zertifikate (mTLS) |
-| Smart Capture | Diktat (Spracherkennung auf dem Gerät), Planung per Gemini Nano, lokalem Gemma-Modell oder Regeln (Deutsch und Englisch) |
-| Sonstiges | Downloads in „Downloads“, Teilen von Dateien, Sprache der nativen Teile folgt dem Frontend, Navigationsleiste in Notizfarbe |
+| Smart Capture¹ | Diktat (Spracherkennung auf dem Gerät), Planung per Gemini Nano, lokalem Gemma-Modell oder Regeln (Deutsch und Englisch) |
+| Sonstiges | Downloads in „Downloads“, Teilen von Dateien und Notizen („Senden“), Sprache der nativen Teile folgt dem Frontend, Navigationsleiste in Notizfarbe, Schriftgröße folgt der Android-Einstellung |
 
 Kept Cloud (gehostete Instanz per Play-Abo) ist bewusst nicht enthalten.
+
+¹ **Ausgeblendet, Code bleibt (SOF-106):** Seit die App wie Google Keep aussieht,
+bietet sie Ortserinnerungen (Geofences, Ortssuche, Kartenvorschau), Smart Capture
+und bei der Einrichtung „Auf diesem Gerät verwenden“ nicht mehr an. Der Code dafür
+bleibt vollständig in der App und im Frontend und wird **nicht entfernt**, er wird
+vielleicht später wieder gebraucht. Wieder einblenden: Ortserinnerungen über
+`useKeepReminder` in `input.component.ts`, Smart Capture über den Schalter in
+`web/kept-android-bootstrap.js`, die Einrichtungsoption über `web/kept-android-keep.css`.
+
+Die Optik wie die Keep-App steht in `web/kept-android-keep.css`, die gemeinsamen
+Teile mit dem Web in `src/assets/scss/fork-keep-look.scss`.
 
 ### Smart Capture
 

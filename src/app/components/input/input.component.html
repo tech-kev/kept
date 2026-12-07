@@ -429,9 +429,15 @@
     }
     @if (keepSheet === 'more') {
       <app-keep-sheet (closed)="keepSheet = null">
-        <div class="kk-sheet-title">{{ lastEditedTime || ('input.edited_just_now' | translate) }}</div>
         @if (noteTimestamps?.created; as created) {
-          <div class="kk-sheet-subtitle">{{ 'input.created_on_datetime' | translate: { datetime: created } }}</div>
+          <button type="button" class="kk-sheet-title kk-sheet-title-button" [attr.aria-expanded]="showCreatedTime"
+            [attr.aria-label]="((lastEditedTime) || ('input.edited_just_now' | translate)) + '. ' + ('input.show_creation_date' | translate)"
+            (click)="showCreatedTime = !showCreatedTime">{{ lastEditedTime || ('input.edited_just_now' | translate) }}</button>
+          @if (showCreatedTime) {
+            <div class="kk-sheet-subtitle">{{ 'input.created_on_datetime' | translate: { datetime: created } }}</div>
+          }
+        } @else {
+          <div class="kk-sheet-title">{{ lastEditedTime || ('input.edited_just_now' | translate) }}</div>
         }
         <button type="button" class="kk-sheet-item" (click)="openFindInNote()">
           <span class="material-symbols-outlined">search</span><span class="kk-label">{{ 'keep_note.find_in_note' | translate }}</span>

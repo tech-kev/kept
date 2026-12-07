@@ -36,12 +36,16 @@ export class KeepNoteFindComponent implements AfterViewInit, OnDestroy {
   matches: Range[] = [];
   current = 0;
 
+  constructor(private host: ElementRef<HTMLElement>) {}
+
   ngAfterViewInit() {
+    document.body.appendChild(this.host.nativeElement);
     setTimeout(() => this.input?.nativeElement.focus(), 0);
   }
 
   ngOnDestroy() {
     this.clearHighlights();
+    this.host.nativeElement.remove();
   }
 
   close() {

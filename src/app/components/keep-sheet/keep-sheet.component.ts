@@ -1,4 +1,4 @@
-import { Component, EventEmitter, HostListener, Output } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, OnDestroy, OnInit, Output } from '@angular/core';
 
 /**
  * Fork tech-kev (SOF-106): Bottom Sheet wie in Google Keep (Menüs „+“, „⋮“ und
@@ -16,8 +16,15 @@ import { Component, EventEmitter, HostListener, Output } from '@angular/core';
   styleUrls: ['./keep-sheet.component.scss'],
   standalone: false
 })
-export class KeepSheetComponent {
+export class KeepSheetComponent implements OnInit, OnDestroy {
   @Output() closed = new EventEmitter<void>();
+
+  constructor(private host: ElementRef<HTMLElement>) {}
+
+  // Am <body> hängen, damit position: fixed nicht an einem transformierten Vorfahren hängt.
+  ngOnInit() { document.body.appendChild(this.host.nativeElement); }
+
+  ngOnDestroy() { this.host.nativeElement.remove(); }
 
   @HostListener('document:keydown.escape', ['$event'])
   onEscape(event: Event) {

@@ -189,6 +189,23 @@ body.light-theme {
   color: var(--kk-on-surface);
 }
 
+.kk-sheet-title-button {
+  display: block;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.kk-sheet-subtitle {
+  margin-top: -10px;
+  padding: 0 24px 12px;
+  color: var(--kk-on-variant);
+  font-family: $keep-text-font;
+  font-size: 14px;
+}
+
 .kk-sheet-divider {
   height: 1px;
   margin: 0 24px 4px;
@@ -339,13 +356,15 @@ body app-input .mobile-compose-mode {
     overflow-x: auto;
     scrollbar-width: none;
 
+    // Mehr Knöpfe als in Keep (Markieren, Codeblock): sie schrumpfen, damit das X sichtbar bleibt.
     button {
       display: inline-flex !important;
-      flex: 0 0 auto;
+      flex: 1 1 0;
       align-items: center;
       justify-content: center;
-      width: 40px !important;
-      min-width: 40px !important;
+      width: auto !important;
+      min-width: 30px !important;
+      max-width: 40px;
       height: 40px !important;
       padding: 0 !important;
       border: none !important;
@@ -354,7 +373,16 @@ body app-input .mobile-compose-mode {
       color: var(--kk-on-variant) !important;
 
       &:active, &[aria-pressed="true"] { background: $kk-tonal !important; }
-      .material-symbols-outlined { font-size: 22px; }
+      &.underline, &.italic { font-style: normal !important; text-decoration: none !important; }
+
+      // styles.scss macht jedes span in der Leiste zum Trennstrich.
+      .material-symbols-outlined {
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        background: none !important;
+        font-size: 22px;
+      }
     }
 
     .body-format { background: $kk-tonal !important; }
