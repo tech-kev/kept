@@ -1180,6 +1180,188 @@
     "invite_accept.you_re_invited": [
       "src/app/components/auth/invite-accept/invite-accept.component.html"
     ],
+    "keep_note.add": [
+      "src/app/components/input/input.component.html"
+    ],
+    "keep_note.add_image": [
+      "src/app/components/input/input.component.html"
+    ],
+    "keep_note.add_person": [
+      "src/app/components/input/input.component.html"
+    ],
+    "keep_note.attach_file": [
+      "src/app/components/input/input.component.html"
+    ],
+    "keep_note.checkboxes": [
+      "src/app/components/input/input.component.html"
+    ],
+    "keep_note.copied_to_clipboard": [
+      "src/app/components/input/input.component.ts"
+    ],
+    "keep_note.find_in_note": [
+      "src/app/components/input/input.component.html",
+      "src/app/components/keep-note-find/keep-note-find.component.ts"
+    ],
+    "keep_note.next_match": [
+      "src/app/components/keep-note-find/keep-note-find.component.ts"
+    ],
+    "keep_note.previous_match": [
+      "src/app/components/keep-note-find/keep-note-find.component.ts"
+    ],
+    "keep_note.send": [
+      "src/app/components/input/input.component.html"
+    ],
+    "keep_note.share_failed": [
+      "src/app/components/input/input.component.ts"
+    ],
+    "keep_note.take_photo": [
+      "src/app/components/input/input.component.html"
+    ],
+    "keep_reminder.afternoon": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.custom_title": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.date": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.day_after_tomorrow": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.edit_reminder": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.enter_time": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.evening": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.every": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.every_days.one": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.every_days.other": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.every_weeks.one": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.every_weeks.other": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.hour": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.in_the_past": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.interval": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.later_today": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.minute": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.morning": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.next_weekday": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.ok": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.pick_date": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.pick_date_time": [
+      "src/app/components/keep-reminder/keep-reminder.component.html",
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.pick_time": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.remind_later": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.repeat_custom": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.repeat_none": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.repeat_yearly": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.select_date": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.select_time": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.switch_to_calendar": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.switch_to_clock": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.switch_to_input": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.today": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.tomorrow": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.tomorrow_afternoon": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.tomorrow_evening": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.tomorrow_morning": [
+      "src/app/components/keep-reminder/keep-reminder.component.ts"
+    ],
+    "keep_reminder.unit_days": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.unit_weeks": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_reminder.upcoming": [
+      "src/app/components/keep-reminder/keep-reminder.component.html"
+    ],
+    "keep_settings.day": [
+      "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
+    ],
+    "keep_settings.reminder_suggestion": [
+      "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
+    ],
+    "keep_settings.reminder_suggestion_description": [
+      "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
+    ],
+    "keep_settings.reminders": [
+      "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
+    ],
+    "keep_settings.reset": [
+      "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
+    ],
+    "keep_settings.reset_reminder_defaults": [
+      "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
+    ],
+    "keep_settings.time": [
+      "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
+    ],
+    "keep_settings.time_slot_description": [
+      "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
+    ],
     "labels.add_label": [
       "src/app/components/input/input.component.html",
       "src/app/components/navbar/navbar.component.html",

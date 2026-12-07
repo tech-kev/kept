@@ -1,0 +1,45 @@
+// Fork tech-kev (SOF-106): Farben kommen aus den --kk-*-Variablen (fork-keep-look.scss, App: kept-android-keep.css).
+:host {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: block;
+}
+
+.ks-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 32%);
+  animation: ks-fade .2s ease;
+}
+
+.ks-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 85vh;
+  max-height: 85dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 8px 0 calc(env(safe-area-inset-bottom, 0px) + 12px);
+  border-radius: 28px 28px 0 0;
+  background: var(--kk-sheet);
+  color: var(--kk-on-surface);
+  font-family: 'Google Sans Text', 'Google Sans', Roboto, Arial, sans-serif;
+  animation: ks-slide .25s cubic-bezier(.2, 0, 0, 1);
+}
+
+@media (min-width: 640px) {
+  .ks-sheet {
+    left: 50%;
+    right: auto;
+    width: 560px;
+    transform: translateX(-50%);
+    animation-name: ks-slide-centered;
+  }
+}
+
+@keyframes ks-fade { from { opacity: 0; } }
+@keyframes ks-slide { from { transform: translateY(100%); } }
+@keyframes ks-slide-centered { from { transform: translate(-50%, 100%); } }

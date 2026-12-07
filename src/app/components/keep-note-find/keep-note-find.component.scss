@@ -1,0 +1,61 @@
+// Fork tech-kev (SOF-106): Suchleiste für „In der Notiz suchen“.
+:host {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: 3500;
+  display: block;
+  padding: 8px;
+}
+
+.kf-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 56px;
+  padding: 0 4px;
+  border-radius: 28px;
+  background: var(--kk-sheet);
+  color: var(--kk-on-surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%), 0 4px 8px 3px rgb(0 0 0 / 15%);
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: none;
+  background: transparent;
+  color: var(--kk-on-surface);
+  font-family: 'Google Sans Text', 'Google Sans', Roboto, Arial, sans-serif;
+  font-size: 16px;
+
+  &::placeholder { color: var(--kk-on-variant); }
+  &:focus { outline: none; }
+  &::-webkit-search-cancel-button { display: none; }
+}
+
+.kf-count {
+  min-width: 36px;
+  color: var(--kk-on-variant);
+  font-size: 14px;
+  text-align: center;
+}
+
+.kf-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--kk-on-variant);
+  cursor: pointer;
+
+  &:disabled { opacity: .38; cursor: default; }
+  &:hover:not(:disabled) { background: var(--kk-hover); }
+}

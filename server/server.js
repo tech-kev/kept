@@ -7994,7 +7994,8 @@ function normalizeRepeatRule(value) {
     try { parsed = JSON.parse(value); } catch { return null; }
   }
   const type = String(parsed?.type || '').trim();
-  if (!['none', 'daily', 'weekly', 'monthly', 'custom_days'].includes(type)) return null;
+  // Fork tech-kev (SOF-106): 'yearly' ergänzt.
+  if (!['none', 'daily', 'weekly', 'monthly', 'yearly', 'custom_days'].includes(type)) return null;
   const intervalDays = Number(parsed.intervalDays || 0);
   if (type === 'none' && !parsed.moveToTopOnTrigger) return null;
   return JSON.stringify({

@@ -8,6 +8,7 @@
  *   3. navigator.geolocation über das native Standort-Plugin bereitstellen.
  *   4. Die Notification-API nachbilden, die der Android-WebView fehlt.
  *   5. Nach dem Login einmal pro Sitzung nach der Benachrichtigungs-Berechtigung fragen.
+ *   6. Smart Capture ausschalten (SOF-106). Der native Code bleibt in der App.
  */
 (function () {
   'use strict';
@@ -15,6 +16,11 @@
   window.__keptAndroidBootstrap = true;
 
   var LOG = '[kept-android]';
+
+  // 6. Smart Capture ist wie in Google Keep nicht Teil der App (SOF-106). Das
+  // Frontend blendet Knopf, Hinweise und Modell-Download aus, solange der
+  // Schalter auf 'false' steht (src/app/utils/platform.ts). Der Code bleibt.
+  try { localStorage.setItem('kept_android_smart_capture_enabled', 'false'); } catch (error) {}
 
   function plugin(name) {
     var plugins = window.Capacitor && window.Capacitor.Plugins;

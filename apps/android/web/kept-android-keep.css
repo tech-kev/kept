@@ -1,0 +1,277 @@
+/*
+ * Kept Android – Optik wie die Google-Keep-App (SOF-106)
+ *
+ * Farben, Größen und Abstände sind aus Kevins Screenshots der Keep-App gemessen
+ * (Pixeldichte 2,44, Systemschrift „klein“ = 0,85). Die WebView folgt seit
+ * SOF-106 der Systemschriftgröße (MainActivity, textZoom), Schriftgrößen stehen
+ * hier deshalb in Keeps Einheiten (sp), Abstände in dp.
+ *
+ * Eingebunden nach kept-android.css. Die --kk-*-Variablen nutzen auch die
+ * Komponenten aus dem Frontend (Erinnerung, Bottom Sheets, Suche in der Notiz,
+ * Einstellungen), siehe src/assets/scss/fork-keep-look.scss.
+ */
+
+:root {
+  --ka-navbar: 72px;
+}
+
+body:not(.light-theme) {
+  --kk-bg: #171a1f;
+  --kk-appbar: #21262c;
+  --kk-search: #282d33;
+  --kk-card: #0d0e13;
+  --kk-card-outline: #44474c;
+  --kk-editor-bg: #0d0e13;
+  --kk-dialog: #1b2026;
+  --kk-sheet: #14171e;
+  --kk-menu: #171a1f;
+  --kk-container: #21262c;
+  --kk-on-surface: #e2e2e9;
+  --kk-on-variant: #c4c6d0;
+  --kk-outline: #8e9099;
+  --kk-divider: rgb(255 255 255 / 8%);
+  --kk-hover: rgb(226 226 233 / 8%);
+  --kk-primary: #adcaec;
+  --kk-primary-hover: rgb(173 202 236 / 10%);
+  --kk-on-primary: #13304c;
+  --kk-primary-container: #3a5572;
+  --kk-on-primary-container: #d6e3ff;
+  --kk-secondary-container: #3b4858;
+  --kk-on-secondary-container: #d7e3f8;
+  --kk-tertiary-container: #574463;
+  --kk-on-tertiary-container: #f4daff;
+  --kk-switch-thumb-on: #072e6f;
+  --kk-error: #ffb4ab;
+  --kk-color-scheme: dark;
+}
+
+body.light-theme {
+  --kk-bg: #f8f9ff;
+  --kk-appbar: #eceef4;
+  --kk-search: #e1e2e8;
+  --kk-card: #fff;
+  --kk-card-outline: #c4c6cf;
+  --kk-editor-bg: #fff;
+  --kk-dialog: #eceef4;
+  --kk-sheet: #f1f3f9;
+  --kk-menu: #e6e8ee;
+  --kk-container: #e1e2e8;
+  --kk-on-surface: #191c20;
+  --kk-on-variant: #43474e;
+  --kk-outline: #74777f;
+  --kk-divider: rgb(0 0 0 / 8%);
+  --kk-hover: rgb(25 28 32 / 8%);
+  --kk-primary: #3a608f;
+  --kk-primary-hover: rgb(58 96 143 / 8%);
+  --kk-on-primary: #fff;
+  --kk-primary-container: #d4e3ff;
+  --kk-on-primary-container: #001c3a;
+  --kk-secondary-container: #d7e3f8;
+  --kk-on-secondary-container: #101c2b;
+  --kk-tertiary-container: #f4daff;
+  --kk-on-tertiary-container: #2b1636;
+  --kk-switch-thumb-on: #fff;
+  --kk-error: #ba1a1a;
+  --kk-color-scheme: light;
+}
+
+html,
+body,
+body.main {
+  background: var(--kk-bg) !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * Übersicht: Karten, Abschnittstitel, Abstände
+ * ------------------------------------------------------------------------- */
+
+/* Keep: 8 dp Rand links und rechts, 8 dp zwischen den Karten (Abstand im Raster: notes.component). */
+.main-section.native-phone-layout .w-100.padding {
+  padding: 0 !important;
+}
+
+app-notes .main-container.native-phone-layout.preview-text-default {
+  --preview-title-size: 16px;
+  --preview-title-line-height: 1.5;
+  --preview-body-size: 14px;
+  --preview-body-line-height: 1.43;
+}
+
+body app-notes .main-container.native-phone-layout .note-container .note-main {
+  border-color: var(--kk-card-outline);
+  border-radius: 12px;
+  background-color: var(--kk-card);
+}
+
+body app-notes .main-container.native-phone-layout .note-container .note-main .title,
+body app-notes .main-container.native-phone-layout .note-container .note-main .body {
+  margin-left: 16px;
+  margin-right: 16px;
+  color: var(--kk-on-surface);
+}
+
+/* „Angeheftet“ / „Sonstiges“: wie Keep klein, nicht in Großbuchstaben, auf Höhe des Kartentexts. */
+body app-notes .main-container.native-phone-layout p[_title] {
+  box-sizing: border-box !important;
+  padding-left: 16px !important;
+  color: var(--kk-on-variant) !important;
+  font-family: "Google Sans Text", "Google Sans", Roboto, Arial, sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: .1px !important;
+  text-transform: none !important;
+}
+
+/* Anheften nur in der geöffneten Notiz, nicht in der Übersicht (SOF-106). */
+body app-notes .notes-layout .pin-icon,
+body app-notes .note-container > .pin-icon {
+  display: none !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * Suchleiste: 56 dp hohe Pille, beim Scrollen eingefärbter Hintergrund
+ * ------------------------------------------------------------------------- */
+
+app-navbar .main-container {
+  height: 72px !important;
+  max-height: 72px !important;
+  padding: 4px 16px 12px 8px !important;
+  transition: background-color .2s ease, box-shadow .2s ease !important;
+}
+
+/* Die Shell setzt kept-android-scrolled, sobald die Notizen unter die Leiste laufen.
+ * Der Schatten nach oben färbt die Statusleiste mit ein. */
+html.kept-android-scrolled app-navbar .main-container {
+  background: var(--kk-appbar) !important;
+  box-shadow: 0 calc(-1 * var(--ka-safe-top)) 0 0 var(--kk-appbar) !important;
+}
+
+app-navbar .navbar,
+app-navbar .navbar .sec-col {
+  height: 56px !important;
+  min-height: 56px !important;
+}
+
+body app-navbar .navbar .sec-col,
+body.light-theme app-navbar .navbar .sec-col {
+  border-radius: 28px !important;
+  background: var(--kk-search) !important;
+}
+
+body:not(.light-theme) app-navbar .navbar .sec-col:focus-within,
+body.light-theme app-navbar .navbar .sec-col:focus-within {
+  background: var(--kk-search) !important;
+  box-shadow: none !important;
+}
+
+app-navbar .navbar .sec-col .input-container {
+  margin-left: 20px !important;
+}
+
+body app-navbar .navbar .sec-col .input-container .input::placeholder,
+body.light-theme app-navbar .navbar .sec-col .input-container .input::placeholder {
+  color: var(--kk-on-variant) !important;
+  font-family: "Google Sans Text", "Google Sans", Roboto, Arial, sans-serif !important;
+  font-size: 16px !important;
+}
+
+body:not(.light-theme) app-navbar .main-container .navbar .sec-col .search-area .form-container .form .input {
+  color: var(--kk-on-surface) !important;
+  caret-color: var(--kk-primary) !important;
+}
+
+app-navbar .navbar .btns-container .view {
+  opacity: .85 !important;
+}
+
+app-navbar .first-col {
+  margin-right: 5px !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * Button „Neue Notiz“: 80 dp, abgerundetes Quadrat mit „+“ wie Keep
+ * ------------------------------------------------------------------------- */
+
+.main-section.native-phone-layout .mobile-compose-fab,
+.mobile-compose-fab {
+  width: 80px !important;
+  height: 80px !important;
+  right: calc(var(--ka-safe-right) + 16px) !important;
+  bottom: calc(var(--ka-safe-bottom) + 40px) !important;
+  border: none !important;
+  border-radius: 20px !important;
+  background: var(--kk-primary-container) !important;
+  color: var(--kk-on-primary-container) !important;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%), 0 4px 8px 3px rgb(0 0 0 / 15%) !important;
+}
+
+.mobile-compose-fab .material-symbols-outlined {
+  font-size: 0 !important;
+}
+
+.mobile-compose-fab .material-symbols-outlined::after {
+  content: "add";
+  font-size: 36px;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 40;
+}
+
+/* Smart Capture ist in dieser App ausgeschaltet (SOF-106, kept-android-bootstrap.js). */
+.smart-capture-fab,
+.smart-gemma-prompt {
+  display: none !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * Meldungen im Stil der Karten (SOF-106)
+ * ------------------------------------------------------------------------- */
+
+body .snackbar-container {
+  left: 8px !important;
+  right: 8px !important;
+  bottom: calc(var(--ka-safe-bottom) + 16px) !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  padding: 14px 16px !important;
+  border: 1px solid var(--kk-card-outline) !important;
+  border-radius: 12px !important;
+  background-color: var(--kk-appbar) !important;
+  box-shadow: 0 2px 6px 2px rgb(0 0 0 / 15%), 0 1px 2px rgb(0 0 0 / 30%) !important;
+  font-family: "Google Sans Text", "Google Sans", Roboto, Arial, sans-serif !important;
+  transform: none !important;
+}
+
+body .snackbar-container,
+body .snackbar-container * {
+  color: var(--kk-on-surface) !important;
+  font-size: 14px !important;
+}
+
+body .snackbar-container .action {
+  color: var(--kk-primary) !important;
+  letter-spacing: .1px !important;
+  text-transform: none !important;
+}
+
+body .update-banner,
+body app-managed-notice-banner > * {
+  border: 1px solid var(--kk-card-outline) !important;
+  border-radius: 12px !important;
+  background: var(--kk-card) !important;
+  color: var(--kk-on-surface) !important;
+  box-shadow: none !important;
+}
+
+/* ---------------------------------------------------------------------------
+ * Einrichtung: Die Option „Auf diesem Gerät verwenden“ (lokaler Notizbestand)
+ * wird nicht angeboten (SOF-106). Der Code dafür bleibt im Frontend.
+ * ------------------------------------------------------------------------- */
+
+app-welcome .device-option {
+  display: none !important;
+}
+
+/* Smart Capture und der lokale Notizbestand tauchen auch in den Einstellungen nicht auf. */
+app-settings .legacy-smart-capture-list,
+app-settings .permissions-group:not(:has(.notification-permissions-list, .btn-permission)) {
+  display: none !important;
+}

@@ -12,14 +12,14 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Wiederholte Erinnerungen, gleiche Regeln wie server/reminder-recurrence.js:
- * täglich, wöchentlich, monatlich (Tag wird am Monatsende gekappt) und alle n Tage.
+ * täglich, wöchentlich, monatlich und jährlich (Tag wird am Monatsende gekappt, 29.02. → 28.02.) und alle n Tage.
  * Die Uhrzeit bleibt in der Zeitzone der Erinnerung stabil, auch über Zeitumstellungen.
  */
 object Recurrence {
 
     data class Rule(val type: String, val intervalDays: Int = 1)
 
-    private val TYPES = setOf("daily", "weekly", "monthly", "custom_days")
+    private val TYPES = setOf("daily", "weekly", "monthly", "yearly", "custom_days")
     private const val CATCH_UP_LIMIT = 100_000
 
     fun parseRule(json: String?): Rule? {
@@ -47,8 +47,8 @@ object Recurrence {
             else -> 0L
         }
         repeat(CATCH_UP_LIMIT) {
-            local = if (rule.type == "monthly") {
-                val firstOfNext = LocalDate.of(local.year, local.month, 1).plusMonths(1)
+            local = if (rule.type == "monthly" || rule.type == "yearly") {
+                val firstOfNext = LocalDate.of(local.year, local.month, 1).plusMonths(if (rule.type == "yearly") 12 else 1)
                 val day = minOf(anchorLocal.dayOfMonth, firstOfNext.lengthOfMonth())
                 LocalDateTime.of(firstOfNext.withDayOfMonth(day), anchorLocal.toLocalTime().withNano(0))
             } else {

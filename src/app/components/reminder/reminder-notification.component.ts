@@ -46,6 +46,12 @@ export class ReminderNotificationComponent implements OnInit, OnDestroy {
         body: this.cleanText(payload.body),
         imageUrl: payload.imageUrl || null
       };
+      // Fork tech-kev (SOF-106): In der Android-App reicht die Systembenachrichtigung
+      // wie bei Google Keep, ohne zusätzliche Karte und Ton in der App.
+      if (Capacitor.getPlatform() === 'android') {
+        this.showBrowserNotification(cleanPayload);
+        return;
+      }
       this.notification = cleanPayload;
       this.playReminderSound();
       this.showBrowserNotification(cleanPayload);

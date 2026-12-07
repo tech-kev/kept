@@ -31,6 +31,10 @@ Liegt in `apps/android`. Ein Push auf `tech-kev` mit Änderungen an App oder Fro
 `android-app.yml` eine signierte APK als eigenes Release `android-v<version>` (Obtainium-tauglich, die letzten fünf bleiben).
 Frontend-Änderungen landen so automatisch in der App.
 
+Ortserinnerungen, Smart Capture und der lokale Notizbestand („Auf diesem Gerät verwenden“) sind seit SOF-106
+nur ausgeblendet. Den Code dafür nicht entfernen, Kevin will ihn vielleicht später wieder nutzen
+(Details in `apps/android/README.md`).
+
 ## Lokal testen
 
 - Frontend: `npx ng build --configuration development --watch` (Ausgabe `dist/keep`), vorher einmal `npm run translations:prepare`.

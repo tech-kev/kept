@@ -24,6 +24,8 @@ import { LabelsService } from 'src/app/services/labels.service';
 import { PushNotificationService } from 'src/app/services/push-notification.service';
 import { ReminderService } from 'src/app/services/reminder.service';
 import { ReminderRepeatRule, ReminderRepeatType } from 'src/app/interfaces/reminder';
+import type { KeepReminderExisting, KeepReminderResult } from '../keep-reminder/keep-reminder.component'; // Fork tech-kev (SOF-106)
+import { noteShareContent, shareText } from 'src/app/utils/keep-share'; // Fork tech-kev (SOF-106)
 import { KeptPluginsService, type ResolvedLocation } from 'src/app/services/kept-plugins.service';
 import { LocationSavedPlacesService, type LocationSavedPlace, type LocationTrigger, type SavedPlaceType } from 'src/app/services/location-saved-places.service';
 import { NgZone } from '@angular/core';
@@ -198,6 +200,18 @@ export class InputComponent implements OnInit {
   permissionReason = ''
   showAndroidBackgroundLocationEducation = false
   androidLocationEducationMode: 'foreground' | 'background' = 'background'
+
+  // Fork tech-kev (SOF-106, SOF-110): Erinnerung, Menüs und Suche wie in Google Keep.
+  // Die bisherigen Dialoge (Datum, Ort) bleiben im Code und lassen sich über
+  // useKeepReminder wieder einschalten. Ortserinnerungen werden derzeit nicht
+  // angeboten, der Code bleibt für später erhalten.
+  readonly useKeepReminder = true
+  keepReminderOpen = false
+  keepReminderMode: 'sheet' | 'menu' = 'sheet'
+  keepReminderAnchor: HTMLElement | null = null
+  keepReminderExisting: KeepReminderExisting | null = null
+  keepSheet: 'add' | 'more' | null = null
+  findInNoteOpen = false
   androidBackgroundLocationMessage = ''
   savedPlaces: LocationSavedPlace[] = []
   savedPlacesLoading = false
@@ -5669,6 +5683,10 @@ export class InputComponent implements OnInit {
   }
 
   reminderChipTapped(event: Event, status?: string) {
+    if (this.useKeepReminder) {
+      this.alarmIconTapped(event)
+      return
+    }
     if (status !== 'fired') {
       this.alarmIconTapped(event)
       return
@@ -5706,6 +5724,8 @@ export class InputComponent implements OnInit {
     // gesture token is still alive when iOS asks.
     this.promptForNotificationPermission()
 
+    if (this.useKeepReminder && this.openKeepReminder(event)) return
+
     // If a reminder already exists, toggle the inline "Remove reminder"
     // panel — there's no overlaid date input in that case.
     if (this.getActiveReminder()) {
@@ -5729,6 +5749,80 @@ export class InputComponent implements OnInit {
     this.calendarMonth = this.startOfMonth(new Date())
     this.destroyTimePicker()
     this.showReminderDateDialog = true
+  }
+
+  // Fork tech-kev (SOF-106, SOF-110) -------------------------------------------
+
+  /** Öffnet „Später erinnern“ bzw. den Dialog für eine vorhandene Erinnerung. false = alter Ablauf. */
+  openKeepReminder(event: Event): boolean {
+    const displayed = this.getDisplayedReminder() as { dueAtUtc?: string | null; repeatRule?: string | ReminderRepeatRule | null } | null
+    // Vorhandene Ortserinnerungen lassen sich weiterhin über das alte Feld entfernen.
+    if (displayed && !displayed.dueAtUtc) return false
+    this.closeReminderPicker()
+    this.keepSheet = null
+    this.keepReminderAnchor = (event.currentTarget as HTMLElement | null) || null
+    this.keepReminderMode = this.mobileComposeMode ? 'sheet' : 'menu'
+    this.keepReminderExisting = displayed?.dueAtUtc
+      ? { dueAtUtc: displayed.dueAtUtc, repeatRule: this.pendingReminderDate ? this.pendingReminderRepeatRule : (displayed.repeatRule ?? null) }
+      : null
+    this.keepReminderOpen = true
+    return true
+  }
+
+  closeKeepReminder() {
+    this.keepReminderOpen = false
+    this.keepReminderExisting = null
+  }
+
+  keepReminderSaved(result: KeepReminderResult) {
+    this.closeKeepReminder()
+    this.setReminder(result.date, result.repeatRule)
+  }
+
+  keepReminderRemoved() {
+    this.closeKeepReminder()
+    void this.clearReminder(new Event('click'))
+  }
+
+  openKeepSheet(sheet: 'add' | 'more', event?: Event) {
+    event?.preventDefault()
+    event?.stopPropagation()
+    if (sheet === 'add') this.rememberBodySelection()
+    this.showTextFormatting = false
+    this.keepSheet = sheet
+  }
+
+  openFindInNote() {
+    this.keepSheet = null
+    this.findInNoteOpen = true
+  }
+
+  async shareCurrentNote() {
+    this.keepSheet = null
+    const { title, text } = noteShareContent(this.noteContainer?.nativeElement)
+    const outcome = await shareText(title, text)
+    if (outcome === 'shared') return
+    try {
+      (window as any).Snackbar?.show({ pos: 'bottom-left', duration: 3000,
+        text: uiText(outcome === 'copied' ? 'keep_note.copied_to_clipboard' : 'keep_note.share_failed') })
+    } catch {}
+  }
+
+  /** Foto direkt mit der Kamera aufnehmen (Eingabefeld mit capture). */
+  takePhoto(input: HTMLInputElement) {
+    if (this.noteMain.nativeElement.hidden) this.notePhClick()
+    this.rememberBodySelection()
+    input.click()
+  }
+
+  async cameraInputChange(event: Event) {
+    const input = event.target as HTMLInputElement
+    await this.addImageFiles(input.files)
+    input.value = ''
+  }
+
+  closeTextFormatting() {
+    this.showTextFormatting = false
   }
 
   openReminderTypeDialog() {
@@ -6002,11 +6096,12 @@ export class InputComponent implements OnInit {
     }
   }
 
-  setReminder(date: Date) {
+  // Fork tech-kev (SOF-106): repeatRuleOverride kommt aus app-keep-reminder.
+  setReminder(date: Date, repeatRuleOverride?: ReminderRepeatRule | null) {
     // Backup prompt for users who skipped the picker open (e.g. via custom
     // date input). Permission was already requested when the picker opened.
     this.promptForNotificationPermission()
-    const repeatRule = this.selectedReminderRepeatRule()
+    const repeatRule = repeatRuleOverride !== undefined ? repeatRuleOverride : this.selectedReminderRepeatRule()
     if (this.isEditing && this.noteToEdit.id) {
       const note = this.noteToEdit
       const existing = this.getDisplayedReminder()

@@ -1,0 +1,262 @@
+<!-- Fork tech-kev (SOF-106, SOF-110): Erinnerungen wie in Google Keep. -->
+@if (view === 'presets') {
+  @if (mode === 'sheet') {
+    <app-keep-sheet (closed)="close()">
+      <div class="kk-sheet-title">{{ 'keep_reminder.remind_later' | translate }}</div>
+      <div class="kk-sheet-divider"></div>
+      @for (row of presetRows(); track row.label) {
+        <button type="button" class="kk-sheet-item" (click)="choosePreset(row)">
+          <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
+          <span class="kk-label">{{ row.label }}</span>
+          <span class="kk-trailing">{{ row.time }}</span>
+        </button>
+      }
+      <button type="button" class="kk-sheet-item" (click)="openDialog()">
+        <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
+        <span class="kk-label">{{ 'keep_reminder.pick_date_time' | translate }}</span>
+      </button>
+    </app-keep-sheet>
+  } @else {
+    <div class="kr-menu-scrim" (click)="close()"></div>
+    <div class="kr-menu" role="menu" [ngStyle]="menuStyle" (click)="$event.stopPropagation()">
+      <div class="kr-menu-title">{{ 'keep_reminder.remind_later' | translate }}</div>
+      @for (row of presetRows(); track row.label) {
+        <button type="button" role="menuitem" class="kr-menu-item" (click)="choosePreset(row)">
+          <span class="kk-label">{{ row.label }}</span>
+          <span class="kk-trailing">{{ row.time }}</span>
+        </button>
+      }
+      <button type="button" role="menuitem" class="kr-menu-item" (click)="openDialog()">
+        <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
+        <span class="kk-label">{{ 'keep_reminder.pick_date_time' | translate }}</span>
+      </button>
+    </div>
+  }
+} @else {
+  <div class="kr-scrim" (click)="view === 'dialog' ? close() : backToDialog()"></div>
+
+  @if (view === 'dialog') {
+    <div class="kr-dialog kr-main-dialog" role="dialog" [attr.aria-label]="dialogTitle" (click)="onDialogClick()">
+      <h2 class="kr-dialog-title">{{ dialogTitle }}</h2>
+
+      <div class="kr-field">
+        <button type="button" class="kr-select" [class.open]="dropdown === 'date'" (click)="toggleDropdown('date', $event)">
+          <span>{{ dayLabel }}</span>
+          <span class="kr-caret" aria-hidden="true"></span>
+        </button>
+        @if (dropdown === 'date') {
+          <div class="kr-dropdown" role="listbox" (click)="$event.stopPropagation()">
+            @for (option of dayOptions; track option.label) {
+              <button type="button" role="option" (click)="chooseDay(option.date)">{{ option.label }}</button>
+            }
+            <button type="button" role="option" (click)="openDatePicker()">{{ 'keep_reminder.pick_date' | translate }}</button>
+          </div>
+        }
+      </div>
+
+      <div class="kr-field">
+        <button type="button" class="kr-select" [class.open]="dropdown === 'time'" (click)="toggleDropdown('time', $event)">
+          <span>{{ timeLabel }}</span>
+          <span class="kr-caret" aria-hidden="true"></span>
+        </button>
+        @if (dropdown === 'time') {
+          <div class="kr-dropdown" role="listbox" (click)="$event.stopPropagation()">
+            @for (option of timeOptions; track option.label) {
+              <button type="button" role="option" [disabled]="option.disabled" (click)="chooseTime(option.hour, option.minute)">
+                <span>{{ option.label }}</span>
+                <span class="kk-trailing">{{ option.time }}</span>
+              </button>
+            }
+            <button type="button" role="option" (click)="openTimePicker()">{{ 'keep_reminder.pick_time' | translate }}</button>
+          </div>
+        }
+      </div>
+
+      <div class="kr-field">
+        <button type="button" class="kr-select" [class.open]="dropdown === 'repeat'" (click)="toggleDropdown('repeat', $event)">
+          <span>{{ repeatLabel }}</span>
+          <span class="kr-caret" aria-hidden="true"></span>
+        </button>
+        @if (dropdown === 'repeat') {
+          <div class="kr-dropdown" role="listbox" (click)="$event.stopPropagation()">
+            @for (option of repeatOptions; track option.value) {
+              <button type="button" role="option" [class.selected]="repeat === option.value" (click)="chooseRepeat(option.value)">{{ option.label }}</button>
+            }
+          </div>
+        }
+      </div>
+
+      @if (inPast) {
+        <p class="kr-error" role="alert">{{ 'keep_reminder.in_the_past' | translate }}</p>
+      }
+
+      <div class="kr-actions">
+        @if (isEditing) {
+          <button type="button" class="kr-text-button kr-delete" (click)="remove()">{{ 'common.delete' | translate }}</button>
+        }
+        <span class="kr-spacer"></span>
+        <button type="button" class="kr-text-button" (click)="close()">{{ 'common.cancel' | translate }}</button>
+        <button type="button" class="kr-filled-button" [disabled]="inPast" (click)="save()">{{ 'common.save' | translate }}</button>
+      </div>
+    </div>
+  }
+
+  @if (view === 'date') {
+    <div class="kr-dialog kr-date-dialog" role="dialog" [attr.aria-label]="'keep_reminder.select_date' | translate">
+      <div class="kr-picker-label">{{ 'keep_reminder.select_date' | translate }}</div>
+      <div class="kr-date-headline">
+        <span>{{ pickedDayHeadline }}</span>
+        <button type="button" class="kr-icon-button" (click)="toggleDateInput()"
+          [attr.aria-label]="(dateInputMode ? 'keep_reminder.switch_to_calendar' : 'keep_reminder.switch_to_input') | translate">
+          <span class="material-symbols-outlined">{{ dateInputMode ? 'calendar_today' : 'edit' }}</span>
+        </button>
+      </div>
+      <div class="kr-date-divider"></div>
+
+      @if (dateInputMode) {
+        <label class="kr-date-input">
+          <span>{{ 'keep_reminder.date' | translate }}</span>
+          <input type="date" [min]="todayIso" [value]="dateInputValue" (input)="onDateInput($any($event.target).value)">
+        </label>
+      } @else {
+        <div class="kr-month-row">
+          <button type="button" class="kr-month-button" (click)="yearPicker = !yearPicker">
+            <span>{{ monthLabel }}</span>
+            <span class="kr-caret" [class.up]="yearPicker" aria-hidden="true"></span>
+          </button>
+          @if (!yearPicker) {
+            <button type="button" class="kr-icon-button" [disabled]="!canGoBack" (click)="shiftMonth(-1)" [attr.aria-label]="'reminder.previous_month' | translate">
+              <span class="material-symbols-outlined">chevron_left</span>
+            </button>
+            <button type="button" class="kr-icon-button" (click)="shiftMonth(1)" [attr.aria-label]="'reminder.next_month' | translate">
+              <span class="material-symbols-outlined">chevron_right</span>
+            </button>
+          }
+        </div>
+        @if (yearPicker) {
+          <div class="kr-years">
+            @for (year of years; track year) {
+              <button type="button" [class.selected]="year === calendarMonth.getFullYear()" (click)="chooseYear(year)">{{ year }}</button>
+            }
+          </div>
+        } @else {
+          <div class="kr-calendar">
+            @for (letter of weekdayLetters; track $index) {
+              <span class="kr-weekday">{{ letter }}</span>
+            }
+            @for (cell of calendarCells(); track $index) {
+              @if (cell) {
+                <button type="button" class="kr-day" [class.today]="cell.today" [class.selected]="cell.selected"
+                  [disabled]="cell.disabled" (click)="pickDay(cell)">{{ cell.day }}</button>
+              } @else {
+                <span></span>
+              }
+            }
+          </div>
+        }
+      }
+      <div class="kr-actions">
+        <span class="kr-spacer"></span>
+        <button type="button" class="kr-text-button" (click)="backToDialog()">{{ 'common.cancel' | translate }}</button>
+        <button type="button" class="kr-text-button" (click)="confirmDate()">{{ 'keep_reminder.ok' | translate }}</button>
+      </div>
+    </div>
+  }
+
+  @if (view === 'time') {
+    <div class="kr-dialog kr-time-dialog" role="dialog" [attr.aria-label]="'keep_reminder.select_time' | translate">
+      <div class="kr-picker-label">{{ (timeInputMode ? 'keep_reminder.enter_time' : 'keep_reminder.select_time') | translate }}</div>
+      <div class="kr-time-row">
+        @if (timeInputMode) {
+          <input class="kr-time-box selected" type="number" inputmode="numeric" [min]="twentyFourHour ? 0 : 1" [max]="twentyFourHour ? 23 : 12"
+            [value]="displayHour" (input)="onHourInput($any($event.target).value)" [attr.aria-label]="'keep_reminder.hour' | translate">
+          <span class="kr-time-colon">:</span>
+          <input class="kr-time-box" type="number" inputmode="numeric" min="0" max="59"
+            [value]="displayMinute" (input)="onMinuteInput($any($event.target).value)" [attr.aria-label]="'keep_reminder.minute' | translate">
+        } @else {
+          <button type="button" class="kr-time-box" [class.selected]="clockStage === 'hour'" (click)="clockStage = 'hour'"
+            [attr.aria-label]="'keep_reminder.hour' | translate">{{ displayHour }}</button>
+          <span class="kr-time-colon">:</span>
+          <button type="button" class="kr-time-box" [class.selected]="clockStage === 'minute'" (click)="clockStage = 'minute'"
+            [attr.aria-label]="'keep_reminder.minute' | translate">{{ displayMinute }}</button>
+        }
+        @if (!twentyFourHour) {
+          <div class="kr-period" role="group">
+            <button type="button" [class.selected]="!isPm" (click)="setPeriod(false)">AM</button>
+            <button type="button" [class.selected]="isPm" (click)="setPeriod(true)">PM</button>
+          </div>
+        }
+      </div>
+
+      @if (!timeInputMode) {
+        <div class="kr-dial" (pointerdown)="dialPointerDown($event)" (pointermove)="dialPointerMove($event)"
+          (pointerup)="dialPointerUp($event)" (pointercancel)="dialPointerUp($event)">
+          <svg viewBox="0 0 256 256" aria-hidden="true">
+            <circle class="kr-dial-face" cx="128" cy="128" r="128"></circle>
+            <line class="kr-dial-hand" x1="128" y1="128" [attr.x2]="handEnd.x" [attr.y2]="handEnd.y"></line>
+            <circle class="kr-dial-center" cx="128" cy="128" r="4"></circle>
+            <circle class="kr-dial-knob" [attr.cx]="handEnd.x" [attr.cy]="handEnd.y" r="24"></circle>
+            @if (minuteBetweenMarks) {
+              <circle class="kr-dial-dot" [attr.cx]="handEnd.x" [attr.cy]="handEnd.y" r="3"></circle>
+            }
+            @for (number of clockNumbers(); track number.label + number.inner) {
+              <text [attr.x]="number.x" [attr.y]="number.y" [class.inner]="number.inner" [class.selected]="number.selected"
+                text-anchor="middle" dominant-baseline="central">{{ number.label }}</text>
+            }
+          </svg>
+        </div>
+      }
+
+      <div class="kr-actions">
+        <button type="button" class="kr-icon-button" (click)="timeInputMode = !timeInputMode"
+          [attr.aria-label]="(timeInputMode ? 'keep_reminder.switch_to_clock' : 'keep_reminder.switch_to_input') | translate">
+          <span class="material-symbols-outlined">{{ timeInputMode ? 'schedule' : 'keyboard' }}</span>
+        </button>
+        <span class="kr-spacer"></span>
+        <button type="button" class="kr-text-button" (click)="backToDialog()">{{ 'common.cancel' | translate }}</button>
+        <button type="button" class="kr-text-button" (click)="confirmTime()">{{ 'keep_reminder.ok' | translate }}</button>
+      </div>
+    </div>
+  }
+
+  @if (view === 'custom') {
+    <div class="kr-dialog kr-custom-dialog" role="dialog" [attr.aria-label]="'keep_reminder.custom_title' | translate">
+      <h2 class="kr-dialog-title">{{ 'keep_reminder.custom_title' | translate }}</h2>
+      <div class="kr-custom-row">
+        <span class="kr-custom-every">{{ 'keep_reminder.every' | translate }}</span>
+        <div class="kr-stepper">
+          <button type="button" class="kr-icon-button" [disabled]="draftInterval <= 1" (click)="stepInterval(-1)" aria-label="−">
+            <span class="material-symbols-outlined">remove</span>
+          </button>
+          <input type="number" inputmode="numeric" min="1" max="99" [value]="draftInterval" (input)="onIntervalInput($any($event.target).value)"
+            [attr.aria-label]="'keep_reminder.interval' | translate">
+          <button type="button" class="kr-icon-button" [disabled]="draftInterval >= 99" (click)="stepInterval(1)" aria-label="+">
+            <span class="material-symbols-outlined">add</span>
+          </button>
+        </div>
+      </div>
+      <div class="kr-chips" role="radiogroup">
+        <button type="button" role="radio" class="kr-chip" [class.selected]="draftUnit === 'days'" [attr.aria-checked]="draftUnit === 'days'" (click)="draftUnit = 'days'">
+          @if (draftUnit === 'days') { <span class="material-symbols-outlined" aria-hidden="true">check</span> }
+          {{ 'keep_reminder.unit_days' | translate }}
+        </button>
+        <button type="button" role="radio" class="kr-chip" [class.selected]="draftUnit === 'weeks'" [attr.aria-checked]="draftUnit === 'weeks'" (click)="draftUnit = 'weeks'">
+          @if (draftUnit === 'weeks') { <span class="material-symbols-outlined" aria-hidden="true">check</span> }
+          {{ 'keep_reminder.unit_weeks' | translate }}
+        </button>
+      </div>
+      <div class="kr-custom-summary">
+        <span class="material-symbols-outlined" aria-hidden="true">event_repeat</span>
+        <div>
+          <strong>{{ customLabel(draftInterval, draftUnit) }}</strong>
+          <span>{{ 'keep_reminder.upcoming' | translate }}: {{ customPreview.join(' · ') }}</span>
+        </div>
+      </div>
+      <div class="kr-actions">
+        <span class="kr-spacer"></span>
+        <button type="button" class="kr-text-button" (click)="backToDialog()">{{ 'common.cancel' | translate }}</button>
+        <button type="button" class="kr-filled-button" (click)="confirmCustom()">{{ 'keep_reminder.ok' | translate }}</button>
+      </div>
+    </div>
+  }
+}
