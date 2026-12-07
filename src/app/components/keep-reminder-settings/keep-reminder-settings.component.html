@@ -29,6 +29,16 @@
     }
     <div class="preference-row">
       <div class="preference-info">
+        <span class="preference-label">{{ 'keep_settings.move_to_top' | translate }}</span>
+        <span class="preference-desc">{{ 'keep_settings.move_to_top_description' | translate }}</span>
+      </div>
+      <label class="toggle-label">
+        <input type="checkbox" [attr.aria-label]="'keep_settings.move_to_top' | translate"
+          [checked]="forkUi.reminderMoveToTop" (change)="forkUi.setReminderMoveToTop($any($event.target).checked)">
+      </label>
+    </div>
+    <div class="preference-row">
+      <div class="preference-info">
         <span class="preference-label">{{ 'keep_settings.reset_reminder_defaults' | translate }}</span>
       </div>
       <button type="button" class="btn-secondary" (click)="forkUi.resetReminderDefaults()">{{ 'keep_settings.reset' | translate }}</button>

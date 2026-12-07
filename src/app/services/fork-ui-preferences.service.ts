@@ -39,6 +39,7 @@ export class ForkUiPreferencesService {
   private readonly searchFiltersKey = 'kept_show_search_filters';
   private readonly reminderPresetsKey = 'kept_reminder_presets';
   private readonly reminderTimeSlotsKey = 'kept_reminder_time_slots';
+  private readonly reminderMoveToTopKey = 'kept_reminder_move_to_top';
 
   // Wie Google Keep standardmäßig ohne Filter-Button in der Suchleiste.
   showSearchFilters = this.read(this.searchFiltersKey, false);
@@ -49,9 +50,17 @@ export class ForkUiPreferencesService {
   /** Tageszeiten im Dialog „Datum und Uhrzeit auswählen“ (SOF-106). */
   reminderTimeSlots: ReminderTimeSlots = this.readTimeSlots();
 
+  /** Notiz nach oben schieben, wenn die Erinnerung auslöst – gilt für alle Erinnerungen, die hier gesetzt werden (SOF-106). */
+  reminderMoveToTop = this.read(this.reminderMoveToTopKey, false);
+
   setShowSearchFilters(enabled: boolean) {
     this.showSearchFilters = enabled;
     try { localStorage.setItem(this.searchFiltersKey, JSON.stringify(enabled)); } catch {}
+  }
+
+  setReminderMoveToTop(enabled: boolean) {
+    this.reminderMoveToTop = enabled;
+    try { localStorage.setItem(this.reminderMoveToTopKey, JSON.stringify(enabled)); } catch {}
   }
 
   setReminderPreset(index: number, preset: ReminderPreset) {

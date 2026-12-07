@@ -372,6 +372,8 @@
     "keep_reminder.unit_weeks": "Wochen",
     "keep_reminder.upcoming": "Nächste Termine",
     "keep_settings.day": "Tag",
+    "keep_settings.move_to_top": "Notiz nach oben schieben, wenn die Erinnerung auslöst",
+    "keep_settings.move_to_top_description": "Gilt für alle Erinnerungen, die du auf diesem Gerät setzt oder änderst.",
     "keep_settings.reminder_suggestion": "Vorschlag {{number}}",
     "keep_settings.reminder_suggestion_description": "Steht unter „Später erinnern“.",
     "keep_settings.reminders": "Erinnerungen",

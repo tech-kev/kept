@@ -69,7 +69,6 @@ export class KeepReminderComponent implements OnInit, OnDestroy {
   repeat: RepeatChoice = 'none';
   customInterval = 2;
   customUnit: CustomUnit = 'days';
-  private keepMoveToTop = false;
 
   // Kalender
   calendarMonth = startOfMonth(new Date());
@@ -177,7 +176,8 @@ export class KeepReminderComponent implements OnInit, OnDestroy {
   }
 
   choosePreset(row: PresetRow) {
-    this.saved.emit({ date: row.date, repeatRule: null });
+    const repeatRule: ReminderRepeatRule | null = this.forkUi.reminderMoveToTop ? { type: 'none', moveToTopOnTrigger: true } : null;
+    this.saved.emit({ date: row.date, repeatRule });
   }
 
   openDialog() {
@@ -207,7 +207,6 @@ export class KeepReminderComponent implements OnInit, OnDestroy {
     this.hour = due.getHours();
     this.minute = due.getMinutes();
     const rule = parseRule(existing.repeatRule);
-    this.keepMoveToTop = !!rule?.moveToTopOnTrigger;
     if (!rule || rule.type === 'none') this.repeat = 'none';
     else if (rule.type === 'custom_days') {
       const days = Math.max(1, Math.floor(Number(rule.intervalDays) || 1));
@@ -310,7 +309,8 @@ export class KeepReminderComponent implements OnInit, OnDestroy {
   }
 
   private repeatRule(): ReminderRepeatRule | null {
-    const moveToTopOnTrigger = this.keepMoveToTop;
+    // Gilt global aus den Einstellungen, auch beim Bearbeiten vorhandener Erinnerungen.
+    const moveToTopOnTrigger = this.forkUi.reminderMoveToTop;
     if (this.repeat === 'none') return moveToTopOnTrigger ? { type: 'none', moveToTopOnTrigger } : null;
     if (this.repeat === 'custom') {
       const days = this.customInterval * (this.customUnit === 'weeks' ? 7 : 1);

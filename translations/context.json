@@ -1341,6 +1341,12 @@
     "keep_settings.day": [
       "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
     ],
+    "keep_settings.move_to_top": [
+      "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
+    ],
+    "keep_settings.move_to_top_description": [
+      "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
+    ],
     "keep_settings.reminder_suggestion": [
       "src/app/components/keep-reminder-settings/keep-reminder-settings.component.html"
     ],
