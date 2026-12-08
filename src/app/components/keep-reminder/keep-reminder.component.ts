@@ -3,7 +3,6 @@ import { ReminderRepeatRule, ReminderRepeatType } from 'src/app/interfaces/remin
 import { uiLocale, uiPlural, uiText } from 'src/app/i18n/messages';
 import { ForkUiPreferencesService, ReminderPreset, ReminderTimeSlots } from 'src/app/services/fork-ui-preferences.service';
 import { UserPreferencesService } from 'src/app/services/user-preferences.service';
-import { ForkAccountPreferencesService } from 'src/app/services/fork-account-preferences.service';
 import { isNativePhonePlatform } from 'src/app/utils/platform';
 
 export interface KeepReminderResult {
@@ -89,7 +88,7 @@ export class KeepReminderComponent implements OnInit, OnDestroy {
   draftInterval = 2;
   draftUnit: CustomUnit = 'days';
 
-  constructor(private host: ElementRef<HTMLElement>, private forkUi: ForkUiPreferencesService, private preferences: UserPreferencesService, private account: ForkAccountPreferencesService) {}
+  constructor(private host: ElementRef<HTMLElement>, private forkUi: ForkUiPreferencesService, private preferences: UserPreferencesService) {}
 
   ngOnInit() {
     // Am <body> hängen: Im Browser ist das Editor-Fenster transformiert, dort wäre
@@ -177,7 +176,7 @@ export class KeepReminderComponent implements OnInit, OnDestroy {
   }
 
   choosePreset(row: PresetRow) {
-    const repeatRule: ReminderRepeatRule | null = this.account.reminderMoveToTop ? { type: 'none', moveToTopOnTrigger: true } : null;
+    const repeatRule: ReminderRepeatRule | null = this.forkUi.reminderMoveToTop ? { type: 'none', moveToTopOnTrigger: true } : null;
     this.saved.emit({ date: row.date, repeatRule });
   }
 
@@ -311,7 +310,7 @@ export class KeepReminderComponent implements OnInit, OnDestroy {
 
   private repeatRule(): ReminderRepeatRule | null {
     // Gilt für das ganze Konto (Einstellungen), auch beim Bearbeiten vorhandener Erinnerungen.
-    const moveToTopOnTrigger = this.account.reminderMoveToTop;
+    const moveToTopOnTrigger = this.forkUi.reminderMoveToTop;
     if (this.repeat === 'none') return moveToTopOnTrigger ? { type: 'none', moveToTopOnTrigger } : null;
     if (this.repeat === 'custom') {
       const days = this.customInterval * (this.customUnit === 'weeks' ? 7 : 1);

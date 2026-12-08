@@ -295,7 +295,11 @@ export class SettingsComponent implements OnInit, OnDestroy {
     }
   }
 
+  // Fork tech-kev (SOF-106): Einstellungen hängen am Konto, Änderungen von anderen Geräten sofort zeigen.
+  private readonly displayPreferencesSub = this.preferences.preferences$.subscribe(() => this.refreshDisplayPreferences());
+
   ngOnDestroy() {
+    this.displayPreferencesSub.unsubscribe();
     if (this.visibilityListener) {
       document.removeEventListener('visibilitychange', this.visibilityListener);
     }

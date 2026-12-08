@@ -1,13 +1,11 @@
 import { Component } from '@angular/core';
 import { uiLocale, uiText } from 'src/app/i18n/messages';
-import { ForkAccountPreferencesService } from 'src/app/services/fork-account-preferences.service';
 import { ForkUiPreferencesService, REMINDER_PRESET_DAYS, ReminderPresetDay, ReminderTimeSlots } from 'src/app/services/fork-ui-preferences.service';
 
 /**
  * Fork tech-kev (SOF-106): Einstellungen für „Später erinnern“ (drei Vorschläge)
- * und die Tageszeiten im Dialog „Datum und Uhrzeit auswählen“. Gilt nur für
- * dieses Gerät, wie das 24-Stunden-Format. „Notiz nach oben schieben“ hängt am Konto
- * (ForkAccountPreferencesService).
+ * und die Tageszeiten im Dialog „Datum und Uhrzeit auswählen“ sowie „Notiz nach
+ * oben schieben“. Alles hängt am Konto und gilt auf allen Geräten.
  */
 @Component({
   selector: 'app-keep-reminder-settings',
@@ -22,7 +20,7 @@ export class KeepReminderSettingsComponent {
     { key: 'evening', label: 'keep_reminder.evening' }
   ];
 
-  constructor(public forkUi: ForkUiPreferencesService, public account: ForkAccountPreferencesService) {}
+  constructor(public forkUi: ForkUiPreferencesService) {}
 
   dayLabel(day: ReminderPresetDay) {
     switch (day) {

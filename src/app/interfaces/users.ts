@@ -1,3 +1,4 @@
+import type { UiPreferences } from '../../../shared/ui-preferences';
 export type UserRole = 'admin' | 'user'
 export type UserTheme = 'dark' | 'light'
 
@@ -16,6 +17,8 @@ export interface UserI {
     inheritSharedLabels?: boolean
     inheritSharedBinders?: boolean
     showPastReminders?: boolean
+    // Fork tech-kev (SOF-106): Oberflächen-Einstellungen am Konto (shared/ui-preferences)
+    uiPreferences?: Partial<UiPreferences>
     totpEnabled?: boolean
     hasBackupCodes?: boolean
     email?: string
@@ -40,6 +43,7 @@ export interface AuthSessionI {
     inheritSharedLabels?: boolean
     inheritSharedBinders?: boolean
     showPastReminders?: boolean
+    uiPreferences?: Partial<UiPreferences>
     totpEnabled?: boolean
     hasBackupCodes?: boolean
     demoNotesCreatedAt?: string | null

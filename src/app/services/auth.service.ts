@@ -9,6 +9,7 @@ import { WorkspaceService } from './workspace.service';
 import type { KeptWorkspacePlugin } from './native-workspace.service';
 import { environment } from 'src/environments/environment';
 import { AuthSessionI, UserI, UserRole, UserTheme } from '../interfaces/users';
+import { normalizeUiPreferences, type UiPreferences } from '../../../shared/ui-preferences'; // Fork tech-kev (SOF-106)
 
 type LoginResponse = {
   token?: string
@@ -153,6 +154,11 @@ export class AuthService implements OnDestroy {
   }
 
   get isLocal() { return this.workspace.isLocal; }
+
+  /** Fork tech-kev (SOF-106): gespeicherte Oberflächen-Einstellungen des Kontos bzw. des lokalen Arbeitsbereichs. */
+  get uiPreferences(): Partial<UiPreferences> {
+    return normalizeUiPreferences(this.isLocal ? this.workspace.local?.preferences.uiPreferences : this.currentUser?.uiPreferences);
+  }
 
   get defaultNoteColor() { return this.isLocal ? this.workspace.local?.preferences.defaultNoteColor || '' : this.currentUser?.defaultNoteColor || ''; }
 
@@ -638,7 +644,11 @@ export class AuthService implements OnDestroy {
     return user;
   }
 
-  async updateAccountPreferences(patch: { theme?: UserTheme; defaultNoteColor?: string; followSystemTheme?: boolean; showPastReminders?: boolean; inheritSharedLabels?: boolean; inheritSharedBinders?: boolean; language?: string }) {
+  async updateAccountPreferences(patch: { theme?: UserTheme; defaultNoteColor?: string; followSystemTheme?: boolean; showPastReminders?: boolean; inheritSharedLabels?: boolean; inheritSharedBinders?: boolean; language?: string; uiPreferences?: Partial<UiPreferences> }) {
+    // Fork tech-kev (SOF-106): Oberflächen-Einstellungen immer vollständig senden. Die
+    // Offline-Warteschlange übernimmt Änderungen sofort flach, ein Teilobjekt würde
+    // dort bis zur Antwort des Servers die übrigen Werte überschreiben.
+    if (patch.uiPreferences) patch = { ...patch, uiPreferences: { ...this.uiPreferences, ...patch.uiPreferences } };
     if (this.isLocal) return this.workspace.updatePreferences(patch);
     if (this.currentUser) {
       const workspace = await this.offlineStore.ensureServerWorkspace(this.offlineStore.partition(this.currentUser.id));
@@ -720,7 +730,8 @@ export class AuthService implements OnDestroy {
 
   applyWorkspacePreferences(preferences: Partial<UserI>) {
     if (!this.currentUser) return;
-    if (['theme','defaultNoteColor','followSystemTheme','showPastReminders','inheritSharedLabels','inheritSharedBinders','language','languagePreferencesSupported'].every(key => (this.currentUser as any)[key] === (preferences as any)[key])) return;
+    if (['theme','defaultNoteColor','followSystemTheme','showPastReminders','inheritSharedLabels','inheritSharedBinders','language','languagePreferencesSupported'].every(key => (this.currentUser as any)[key] === (preferences as any)[key])
+      && JSON.stringify(normalizeUiPreferences(this.currentUser.uiPreferences)) === JSON.stringify(normalizeUiPreferences(preferences.uiPreferences))) return;
     this.mergeAccountPreferences({...this.currentUser,...preferences,
       ...(preferences.language !== undefined ? { languagePreferencesSupported: true } : {}) });
   }
@@ -737,13 +748,20 @@ export class AuthService implements OnDestroy {
       followSystemTheme: user.followSystemTheme ?? current.followSystemTheme ?? false,
       inheritSharedLabels: user.inheritSharedLabels ?? current.inheritSharedLabels ?? true,
       inheritSharedBinders: user.inheritSharedBinders ?? current.inheritSharedBinders ?? true,
-      showPastReminders: user.showPastReminders === true
+      showPastReminders: user.showPastReminders === true,
+      uiPreferences: normalizeUiPreferences(user.uiPreferences ?? current.uiPreferences)
     };
+    // Fork tech-kev (SOF-106): Das Design auf diesem Gerät folgt dem Konto, damit es
+    // auf allen Geräten gleich ist. Die Geräte-Kopie bleibt für den schnellen Start.
+    if (this.deviceTheme && (this.deviceTheme.theme !== session.theme || this.deviceTheme.followSystemTheme !== session.followSystemTheme)) {
+      this.setDeviceTheme({ theme: session.theme, followSystemTheme: session.followSystemTheme });
+    }
     // Older cached preferences can omit newer fields. Compare the effective
     // settings after defaults are applied, or each sync re-emits the session
     // and starts another sync even though nothing has actually changed.
     if (['theme','defaultNoteColor','followSystemTheme','showPastReminders','inheritSharedLabels','inheritSharedBinders','language','languagePreferencesSupported']
-      .every(key => (session as any)[key] === (current as any)[key])) return;
+      .every(key => (session as any)[key] === (current as any)[key])
+      && JSON.stringify(session.uiPreferences) === JSON.stringify(normalizeUiPreferences(current.uiPreferences))) return;
     localStorage.setItem(this.sessionKey, JSON.stringify(session));
     this.currentUser$.next(session);
   }
