@@ -49,6 +49,17 @@ type DrawingPoint = { x: number, y: number }
 type DrawingSelection = { x: number, y: number, w: number, h: number }
 type ChecklistModeSnapshot = { titleHtml: string, bodyHtml: string, checkBoxes: CheckboxI[], drafts?: Record<string, string>, isCbox: boolean, isHybridNote: boolean, showTextAfterChecklist: boolean }
 type ChecklistModeChange = { before: ChecklistModeSnapshot, after: ChecklistModeSnapshot }
+type BodySelection = [Node, number, Node, number] | null
+// One Tab/Shift+Tab/Backspace indentation step in a note body. It keeps the
+// same nodes, so undoing it leaves the browser's own undo history for typing
+// intact: only the line styles change and loose lines are wrapped in a div.
+type BodyIndentChange = {
+  body: HTMLDivElement
+  wrapped: { wrapper: HTMLElement, nodes: Node[] }[]
+  styles: { line: HTMLElement, before: string | null, after: string | null }[]
+  beforeHtml: string, afterHtml: string
+  selectionBefore: BodySelection, selectionAfter: BodySelection
+}
 type ChecklistTextTouch = {
   id: number, identifier: number, el: HTMLDivElement, x: number, y: number,
   moved: boolean, wasFocused: boolean, disabledEditing: boolean,
@@ -71,6 +82,18 @@ export class InputComponent implements OnInit {
   }
   @HostBinding('class.native-phone-layout') get nativePhoneLayout() {
     return isNativePhonePlatform();
+  }
+  @HostBinding('class.preview-text-compact') get previewTextCompact() {
+    return this.preferences.value.notePreviewTextSize === 'compact';
+  }
+  @HostBinding('class.preview-text-large') get previewTextLarge() {
+    return this.preferences.value.notePreviewTextSize === 'large';
+  }
+  @HostBinding('class.preview-text-extra-large') get previewTextExtraLarge() {
+    return this.preferences.value.notePreviewTextSize === 'extra-large';
+  }
+  @HostBinding('class.preview-text-huge') get previewTextHuge() {
+    return this.preferences.value.notePreviewTextSize === 'huge';
   }
 
   constructor(private cd: ChangeDetectorRef, public Shared: SharedService, public auth: AuthService, private notesService: NotesService, private push: PushNotificationService, private reminderService: ReminderService, public keptPlugins: KeptPluginsService, private savedPlacesService: LocationSavedPlacesService, private zone: NgZone, private router: Router, public noteLock: NoteLockService, public preferences: UserPreferencesService, private hostElement: ElementRef<HTMLElement>, private codeHighlight: CodeHighlightService, private encryptedFiles: EncryptedFilesService, private labelsService: LabelsService) { }
@@ -250,6 +273,10 @@ export class InputComponent implements OnInit {
   showTextAfterChecklist = false
   private checklistModeUndo: ChecklistModeChange[] = []
   private checklistModeRedo: ChecklistModeChange[] = []
+  private bodyIndentUndo: BodyIndentChange[] = []
+  private bodyIndentRedo: BodyIndentChange[] = []
+  // Set by Escape in a note body: the next Tab or Shift+Tab moves focus.
+  private tabMovesFocus = false
   drawingTool: DrawingTool = 'pen'
   drawingBackground: 'square' | 'dots' | 'rules' | 'none' = 'rules'
   showDrawingBackgroundMenu = false
@@ -1370,7 +1397,9 @@ export class InputComponent implements OnInit {
   private applyCboxIndentLevel(index: number, indentLevel: number, options: { commit?: boolean }) {
     const next = reindentChecklistItems(this.checkBoxes, index, indentLevel, this.indentOptions())
     if (next === this.checkBoxes) return false
-    if (options.commit !== false) this.pushCboxHistorySnapshot()
+    // Callers have just read the rows from the page (syncCboxDomIntoModel),
+    // so record them as they are rather than reading every row again.
+    if (options.commit !== false) this.pushCboxHistorySnapshot(this.checkBoxes)
     this.checkBoxes = next
     this.noteToEdit.checkBoxes = this.checkBoxes
     this.cd.detectChanges()
@@ -1455,8 +1484,8 @@ export class InputComponent implements OnInit {
     this.checkBoxes = this.currentCheckBoxesForSave(false)
   }
 
-  private pushCboxHistorySnapshot() {
-    const snapshot = this.cloneCheckBoxes(this.currentCheckBoxesForSave(false))
+  private pushCboxHistorySnapshot(rows: CheckboxI[] = this.currentCheckBoxesForSave(false)) {
+    const snapshot = this.cloneCheckBoxes(rows)
     this.cboxTextDirty = false
     const previous = this.cboxHistory[this.cboxHistoryIndex]
     if (previous && JSON.stringify(previous) === JSON.stringify(snapshot)) return
@@ -1556,6 +1585,8 @@ export class InputComponent implements OnInit {
     this.editorGeneration++
     this.checklistModeUndo = []
     this.checklistModeRedo = []
+    this.bodyIndentUndo = []
+    this.bodyIndentRedo = []
     this.clearComposerDraft()
     this.newNoteId = undefined
     this.newNoteSyncId = undefined
@@ -3003,7 +3034,245 @@ export class InputComponent implements OnInit {
     this.onNoteBodyInput(body)
   }
 
+  // ── Indentation and bullets in the note body ────────────────────────────
+  // Tab/Shift+Tab indents the selected lines from their start: margin-left, or
+  // margin-right in right-to-left text (both allowed by the sanitiser). Enter
+  // keeps the indentation and continues "- ", "* ", "• " or "1. " / "1) "
+  // (counting up), and Enter on an empty marker line ends the list. Backspace
+  // at the start of an indented line removes one level.
+  // Undo: indentation steps keep their own history (bodyIndentUndo), and the
+  // rest goes through the browser's editing commands.
+  // Keyboard users can always leave the body: Shift+Tab on lines that aren't
+  // indented moves focus as usual, and after Escape the next Tab or Shift+Tab
+  // moves focus instead of indenting.
+  private static readonly BODY_INDENT_PX = 24
+  private static readonly BODY_MAX_INDENT = 8
+  private static readonly INDENTABLE_BLOCKS = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE'])
+  private static readonly OTHER_BLOCKS = new Set(['UL', 'OL', 'PRE', 'TABLE', 'HR'])
+  private static readonly BULLET_PATTERN = /^[\s\u00a0]*(?:([-*•])|(\d{1,9})([.)]))[\s\u00a0]/
+
+  private isLineBlock(node: Node): node is HTMLElement {
+    return node.nodeType === 1 && InputComponent.INDENTABLE_BLOCKS.has((node as Element).nodeName)
+  }
+
+  private isOtherBlock(node: Node): boolean {
+    return node.nodeType === 1 && InputComponent.OTHER_BLOCKS.has((node as Element).nodeName)
+  }
+
+  private topLevelChild(body: HTMLElement, node: Node): Node | undefined {
+    let current: Node | null = node
+    while (current && current.parentNode !== body) current = current.parentNode
+    return current || undefined
+  }
+
+  /** The body's top-level node at a selection point, including points on the body itself. */
+  private topLevelAt(body: HTMLElement, container: Node, offset: number): Node | undefined {
+    if (container !== body) return this.topLevelChild(body, container)
+    return body.childNodes[offset] || body.childNodes[offset - 1] || undefined
+  }
+
+  /** Consecutive text nodes/inline elements without a block element that `top` belongs to. */
+  private inlineRun(body: HTMLElement, top: Node): Node[] {
+    const isBlock = (node: Node) => this.isLineBlock(node) || this.isOtherBlock(node)
+    let first: Node = top
+    while (first.previousSibling && !isBlock(first.previousSibling)) first = first.previousSibling
+    const run: Node[] = []
+    for (let node: Node | null = first; node && !isBlock(node); node = node.nextSibling) run.push(node)
+    return run
+  }
+
+  /** Wraps loose lines directly in the note body in a div so they can carry an indentation. */
+  private wrapBareLines(body: HTMLElement, selection: Selection): BodyIndentChange['wrapped'] {
+    const anchor = [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset] as const
+    const wrapped: BodyIndentChange['wrapped'] = []
+    let run: Node[] = []
+    const flush = () => {
+      // Whitespace-only text between blocks would become a visible empty line.
+      if (run.some(node => node.nodeType !== 3 || /\S/.test(node.textContent || ''))) {
+        const wrapper = document.createElement('div')
+        body.insertBefore(wrapper, run[0])
+        run.forEach(node => wrapper.append(node))
+        wrapped.push({ wrapper, nodes: run })
+      }
+      run = []
+    }
+    for (const node of Array.from(body.childNodes)) {
+      if (this.isLineBlock(node) || this.isOtherBlock(node)) flush()
+      else run.push(node)
+    }
+    flush()
+    if (anchor[0] && anchor[2]) selection.setBaseAndExtent(anchor[0], anchor[1], anchor[2], anchor[3])
+    return wrapped
+  }
+
+  /** The indentable lines the range touches, in order. */
+  private selectedBodyLines(body: HTMLElement, range: Range): HTMLElement[] {
+    const first = this.topLevelAt(body, range.startContainer, range.startOffset)
+    const last = this.topLevelAt(body, range.endContainer, range.endOffset)
+    if (!first || !last) return []
+    const lines: HTMLElement[] = []
+    let inRange = false
+    for (const child of Array.from(body.childNodes)) {
+      if (child === first) inRange = true
+      if (inRange && this.isLineBlock(child)) lines.push(child)
+      if (child === last) break
+    }
+    return lines
+  }
+
+  // Indent from the start of the line: the right side for right-to-left text.
+  private indentSide(line: HTMLElement): 'margin-left' | 'margin-right' {
+    return getComputedStyle(line).direction === 'rtl' ? 'margin-right' : 'margin-left'
+  }
+
+  private bodyIndentLevel(line: HTMLElement): number {
+    const px = parseFloat(line.style.getPropertyValue(this.indentSide(line)) || '0')
+    return Number.isFinite(px) && px > 0 ? Math.round(px / InputComponent.BODY_INDENT_PX) : 0
+  }
+
+  private setBodyIndentLevel(line: HTMLElement, level: number) {
+    const side = this.indentSide(line)
+    const clamped = Math.max(0, Math.min(InputComponent.BODY_MAX_INDENT, level))
+    if (clamped) line.style.setProperty(side, `${clamped * InputComponent.BODY_INDENT_PX}px`)
+    else line.style.removeProperty(side)
+    if (!line.getAttribute('style')) line.removeAttribute('style')
+  }
+
+  private bodySelection(): BodySelection {
+    const selection = window.getSelection()
+    return selection?.anchorNode && selection.focusNode
+      ? [selection.anchorNode, selection.anchorOffset, selection.focusNode, selection.focusOffset] : null
+  }
+
+  /** Indents or outdents the selected lines by one level, as one undoable step. */
+  private changeBodyIndent(body: HTMLDivElement, selection: Selection, step: 1 | -1, lines?: HTMLElement[]) {
+    const beforeHtml = body.innerHTML
+    const selectionBefore = this.bodySelection()
+    const wrapped = lines ? [] : this.wrapBareLines(body, selection)
+    const styles: BodyIndentChange['styles'] = []
+    for (const line of lines || this.selectedBodyLines(body, selection.getRangeAt(0))) {
+      const before = line.getAttribute('style')
+      this.setBodyIndentLevel(line, this.bodyIndentLevel(line) + step)
+      const after = line.getAttribute('style')
+      if (before !== after) styles.push({ line, before, after })
+    }
+    if (!wrapped.length && !styles.length) return
+    this.bodyIndentUndo.push({ body, wrapped, styles, beforeHtml, afterHtml: body.innerHTML, selectionBefore, selectionAfter: this.bodySelection() })
+    if (this.bodyIndentUndo.length > 50) this.bodyIndentUndo.shift()
+    this.bodyIndentRedo = []
+    this.onNoteBodyInput(body)
+  }
+
+  // Undo/redo of an indentation step, only while the body is exactly as that
+  // step left it; otherwise the browser's undo handles the edit made since.
+  private stepBodyIndentHistory(command: 'undo' | 'redo') {
+    const from = command === 'undo' ? this.bodyIndentUndo : this.bodyIndentRedo
+    const change = from[from.length - 1]
+    if (!change?.body.isConnected) return false
+    if (change.body.innerHTML !== (command === 'undo' ? change.afterHtml : change.beforeHtml)) return false
+    from.pop()
+    const setStyle = (line: HTMLElement, style: string | null) => style === null ? line.removeAttribute('style') : line.setAttribute('style', style)
+    if (command === 'undo') {
+      for (const { line, before } of change.styles) setStyle(line, before)
+      for (const { wrapper } of [...change.wrapped].reverse()) {
+        while (wrapper.firstChild) wrapper.parentNode?.insertBefore(wrapper.firstChild, wrapper)
+        wrapper.remove()
+      }
+    } else {
+      for (const { wrapper, nodes } of change.wrapped) {
+        change.body.insertBefore(wrapper, nodes[0])
+        wrapper.append(...nodes)
+      }
+      for (const { line, after } of change.styles) setStyle(line, after)
+    }
+    const point = command === 'undo' ? change.selectionBefore : change.selectionAfter
+    if (point && change.body.contains(point[0]) && change.body.contains(point[2])) {
+      change.body.focus({ preventScroll: true })
+      window.getSelection()?.setBaseAndExtent(...point)
+    }
+    ;(command === 'undo' ? this.bodyIndentRedo : this.bodyIndentUndo).push(change)
+    this.onNoteBodyInput(change.body)
+    return true
+  }
+
+  private bodyEditShortcut(event: KeyboardEvent): boolean {
+    const { key } = event
+    if (key === 'Escape') {
+      this.tabMovesFocus = true
+      return false
+    }
+    if (key !== 'Tab' && !['Shift', 'Control', 'Alt', 'Meta'].includes(key)) this.tabMovesFocus = false
+    if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return false
+    if (key !== 'Tab' && key !== 'Enter' && key !== 'Backspace') return false
+    if (event.shiftKey && key !== 'Tab') return false
+    const selection = window.getSelection()
+    if (!selection?.rangeCount) return false
+    const range = selection.getRangeAt(0)
+    const element = range.startContainer.nodeType === 1 ? range.startContainer as HTMLElement : range.startContainer.parentElement
+    if (!element || element.closest('pre, code, table, ul, ol, .kept-code-input')) return false
+    const body = this.bodyContaining(element)
+    if (!body || !(event.target instanceof Node) || !body.contains(event.target as Node)) return false
+
+    if (key === 'Tab') {
+      if (this.tabMovesFocus) {
+        this.tabMovesFocus = false
+        return false
+      }
+      // Nothing to outdent: let Shift+Tab move focus back, as it does elsewhere.
+      if (event.shiftKey && !this.selectedBodyLines(body, range).some(line => this.bodyIndentLevel(line))) return false
+      event.preventDefault()
+      this.changeBodyIndent(body, selection, event.shiftKey ? -1 : 1)
+      return true
+    }
+
+    if (!selection.isCollapsed) return false
+    const top = this.topLevelAt(body, range.startContainer, range.startOffset)
+    if (!top) return false
+
+    if (key === 'Backspace') {
+      if (!this.isLineBlock(top) || !this.bodyIndentLevel(top)) return false
+      const before = document.createRange()
+      before.selectNodeContents(top)
+      before.setEnd(range.startContainer, range.startOffset)
+      if (before.toString().length || before.cloneContents().querySelector('img')) return false
+      event.preventDefault()
+      this.changeBodyIndent(body, selection, -1, [top])
+      return true
+    }
+
+    // Enter: continue the bullet or number (an empty marker line ends the list).
+    const lineNodes = this.isLineBlock(top) ? [top] : this.inlineRun(body, top)
+    if (lineNodes.some(node => node.nodeType === 1 && (node as Element).querySelector?.('img, pre, .editor-link-preview-slot'))) return false
+    const text = lineNodes.map(node => node.textContent || '').join('')
+    const marker = InputComponent.BULLET_PATTERN.exec(text)
+    if (!marker) return false
+    const before = document.createRange()
+    before.setStartBefore(lineNodes[0])
+    before.setEnd(range.startContainer, range.startOffset)
+    if (before.toString().length < marker[0].length) return false
+    event.preventDefault()
+    if (!text.slice(marker[0].length).trim()) {
+      // Empty marker line: delete the marker with the browser's own command,
+      // so Undo brings it back. The line and its indentation stay.
+      const marked = document.createRange()
+      if (this.isLineBlock(top)) marked.selectNodeContents(top)
+      else {
+        const nodes = lineNodes.filter(node => node.nodeName !== 'BR')
+        marked.setStartBefore(nodes[0] || lineNodes[0])
+        marked.setEndAfter(nodes[nodes.length - 1] || lineNodes[0])
+      }
+      selection.removeAllRanges()
+      selection.addRange(marked)
+      document.execCommand('delete')
+      return true
+    }
+    document.execCommand('insertParagraph')
+    document.execCommand('insertText', false, `${marker[1] ?? `${Number(marker[2]) + 1}${marker[3]}`} `)
+    return true
+  }
+
   codeShortcut(event: KeyboardEvent) {
+    if (this.bodyEditShortcut(event)) return
     if (event.defaultPrevented || (event.target instanceof HTMLElement && event.target.closest('pre.kept-code')) || event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     const selection = window.getSelection()
     if (!selection?.rangeCount || !selection.isCollapsed) return
@@ -3611,6 +3880,7 @@ export class InputComponent implements OnInit {
     event.preventDefault()
     event.stopPropagation()
 
+    if (this.stepBodyIndentHistory(command)) return
     if (this.stepChecklistModeHistory(command)) return
 
     if (this.shouldUseCboxHistory(command)) {
@@ -3655,7 +3925,8 @@ export class InputComponent implements OnInit {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'z') return
     if (!(event.target instanceof HTMLElement) || !(event.target.isContentEditable || event.target.matches('.kept-code-input'))) return
     const codeIndex = event.target.matches('.kept-code-input') ? Array.from(this.noteContainer.nativeElement.querySelectorAll('pre.kept-code')).indexOf(event.target.closest('pre')!) : -1
-    if (!this.stepChecklistModeHistory(event.shiftKey ? 'redo' : 'undo')) return
+    const command = event.shiftKey ? 'redo' : 'undo'
+    if (!this.stepBodyIndentHistory(command) && !this.stepChecklistModeHistory(command)) return
     event.preventDefault()
     event.stopPropagation()
     if (codeIndex >= 0) requestAnimationFrame(() => requestAnimationFrame(() => this.noteContainer.nativeElement.querySelectorAll<HTMLElement>('pre.kept-code code')[codeIndex]?.focus()))
@@ -5354,6 +5625,10 @@ export class InputComponent implements OnInit {
           this.activeEditors = (data.editors || []).filter((e: any) => e.id !== this.auth.currentUser?.id);
         }
       });
+      // notesList$ replays the current list on subscribe, before innerData()
+      // below records the opened note. That copy is the note being opened,
+      // not an edit from elsewhere, so don't apply it as one.
+      this.lastExternalUpdateSnapshot = JSON.stringify([this.noteToEdit.updatedAt, this.noteSaveSnapshot(this.noteToEdit)]);
       this.notesListSubscription = this.notesService.notesList$.subscribe(notes => {
         if (!notes) return;
         const updatedNote = notes.find(n => n.id === this.noteToEdit.id);
