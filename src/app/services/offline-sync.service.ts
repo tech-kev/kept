@@ -11,6 +11,7 @@ import { OfflineStoreService, OutboxEntry } from './offline-store.service';
 import { Workspace, ResourceType, ResourceChange, MutationOutcome, NativeAction } from '../interfaces/workspace';
 import { uiText } from '../i18n/messages';
 import { postWithIdleTimeout, UPLOAD_COPY_MAX_BYTES } from '../utils/upload-request';
+import { noteContentKey } from '../utils/note-conflict';
 
 export type NoteCacheChange = { noteSyncIds: string[]; positionsOnly?: boolean };
 
@@ -42,6 +43,11 @@ export class OfflineSyncService implements OnDestroy {
   // Uploads the server rejected, or whose file can't be read on this device.
   readonly uploadsRejected$ = new BehaviorSubject(0);
   readonly uploadRejectedMessage = "A photo or file couldn't be uploaded. It's kept on this device and tried again each time Kept syncs. Your other changes still sync.";
+  // Why the last sync failed, as the server put it, for the sync status (#226).
+  readonly lastError$ = new BehaviorSubject('');
+  // Versions of a note lost to an edit on another device, to keep as copies (#225).
+  readonly conflictCopies$ = new Subject<Record<string, any>>();
+  static readonly CONFLICT_COPY_MIN_WAIT_MS = 30_000;
   readonly cacheChanged$ = new Subject<NoteCacheChange | void>();
   private readonly apiUrl = environment.apiUrl;
   private readonly syncRequestTimeoutMs = 12000;
@@ -101,6 +107,7 @@ export class OfflineSyncService implements OnDestroy {
         this.clearRetryTimer();
         this.storageBlocked$.next(false);
         this.uploadsRejected$.next(0);
+        this.lastError$.next('');
         this.lastSyncedAt$.next(this.readLastSyncedAt());
         this.pendingRead++;
         this.pendingCount$.next(0);
@@ -312,8 +319,16 @@ export class OfflineSyncService implements OnDestroy {
       if (!pending.length && (state.cursor === 0 || (bootstrapIfEmpty && !hasCachedNotes))) {
         await this.bootstrap();
       }
-      await this.flushOutbox();
+      // A change the server keeps refusing stays queued, but it mustn't stop
+      // changes from other devices coming in (#226). Pull them, then report it.
+      let sendError: unknown;
+      try { await this.flushOutbox(); }
+      catch (error) {
+        if (this.isOfflineError(error) || (error instanceof Error && error.name === 'StaleSyncResponse')) throw error;
+        sendError = error;
+      }
       await this.pullChanges();
+      if (sendError) throw sendError;
       const remaining = await this.readPending(identity.partition, identity.epoch);
       if (this.destroyed || identity.epoch !== this.epoch || identity.partition !== this.currentPartition) return;
       if (!navigator.onLine) this.markConnectionDegraded();
@@ -330,6 +345,7 @@ export class OfflineSyncService implements OnDestroy {
             // Optional UI history only; failure here must not fail a saved note.
             try { localStorage.setItem(`kept_last_synced_at:${identity.partition}`, String(time)); } catch {}
           }
+          this.lastError$.next('');
           this.state$.next('saved');
         }
       }
@@ -343,6 +359,7 @@ export class OfflineSyncService implements OnDestroy {
       else {
         this.clearRetryTimer();
         this.rerun = false;
+        this.lastError$.next(this.errorReason(error));
         this.state$.next('error');
         console.error('Offline sync failed', error);
       }
@@ -471,8 +488,10 @@ export class OfflineSyncService implements OnDestroy {
   private async keepBlockedUpload(error: unknown, workspace: Workspace, entry: OutboxEntry) {
     const status = error instanceof HttpErrorResponse ? error.status : 0;
     // 507: the server is full. 400/413/415/422: it won't take this file.
+    // 409/410: a retried upload the server already refused or deleted, which
+    // would fail the same way every time (#226).
     // Signed-out, permission, server and network errors still stop the sync.
-    const reason = status === 507 ? 'storage' : [400, 413, 415, 422].includes(status) ? 'rejected' : undefined;
+    const reason = status === 507 ? 'storage' : [400, 409, 410, 413, 415, 422].includes(status) ? 'rejected' : undefined;
     if (!reason) throw error;
     // The server answered, so this is neither a network outage nor a reason to
     // discard local media or stop syncing other notes. It's retried next sync.
@@ -528,7 +547,9 @@ export class OfflineSyncService implements OnDestroy {
         payload: entry.payload,
         lww: entry.lww,
         // Lets the server merge this save's checklist item by item (#208).
-        ...(entry.baseCheckBoxes ? { baseCheckBoxes: entry.baseCheckBoxes } : {})
+        ...(entry.baseCheckBoxes ? { baseCheckBoxes: entry.baseCheckBoxes } : {}),
+        // Lets the server tell whether this device saw the version it replaces (#225).
+        ...(entry.base ? { baseOperationId: entry.base.operationId } : {})
       }))
     }, { headers: this.requestHeaders() })), this.syncRequestTimeoutMs);
     const workspace = this.activeContext?.workspace || await this.workspace();
@@ -542,6 +563,7 @@ export class OfflineSyncService implements OnDestroy {
     });
     const changed = await this.store.reconcile(workspace, { results, sent: entries, snapshot,
       cursor: response.snapshot?.cursor, serverTime: response.serverTime });
+    this.keepLostVersions(entries, results);
     if (changed) this.cacheChanged$.next(response.snapshot ? undefined : this.noteCacheChange(entries,results));
     const pendingIds = new Set((await this.store.listOutbox(workspace.partition)).map(entry=>entry.operationId));
     // reconcile drops only permanently refused changes (see
@@ -553,6 +575,38 @@ export class OfflineSyncService implements OnDestroy {
     if (refused.length) this.announceRefusedChanges(refused);
     const failed = results.find(result => !result.ok && pendingIds.has(result.operationId));
     if (failed) throw new Error(failed.error || 'A queued change could not be synchronized.');
+  }
+
+  // Two devices changed a note before they synced (#225). The newer save still
+  // wins; when the other one changed what the note says, keep it as a copy.
+  // Only for saves that waited at least 30 seconds to go out, as when this
+  // device was offline: people editing a shared note live save within
+  // seconds, and the newer edit keeps winning quietly there, as before.
+  private keepLostVersions(entries: OutboxEntry[], results: Array<MutationOutcome & Record<string, any>>) {
+    // Autosave queues several saves of one note; only its last one is kept.
+    const lost = new Map<string, Record<string, any>>();
+    entries.forEach((entry, index) => {
+      const result = results[index];
+      if (entry.type !== 'note.upsert' || !entry.base || !result?.ok) return;
+      if (!(Date.now() - Number(entry.createdAt) >= OfflineSyncService.CONFLICT_COPY_MIN_WAIT_MS)) return;
+      const saved = entry.payload as Record<string, any>;
+      if (saved?.['lockHash'] === 'e2e:v1') return;
+      const savedKey = noteContentKey(saved);
+      // This device's save lost: keep it if it changed what the note says and
+      // differs from the version that won.
+      const current = result['current'] || (result['superseded'] ? result['payload'] : undefined);
+      if (result['superseded'] && current && savedKey !== entry.base.contentKey && savedKey !== noteContentKey(current)) {
+        lost.set(entry.syncId, saved);
+      }
+      // This device's save won over a version it never saw: keep that version
+      // if it changed what the note says.
+      const replaced = result['replaced'];
+      if (replaced && replaced['lockHash'] !== 'e2e:v1') {
+        const replacedKey = noteContentKey(replaced);
+        if (replacedKey !== entry.base.contentKey && replacedKey !== savedKey) this.conflictCopies$.next(replaced);
+      }
+    });
+    for (const note of lost.values()) this.conflictCopies$.next(note);
   }
 
   private announceRefusedChanges(refused: MutationOutcome[]) {
@@ -656,6 +710,16 @@ export class OfflineSyncService implements OnDestroy {
     if (this.protocolVersion !== 2) return;
     const [preferences] = await this.store.listResources<any>('preferences',workspace.partition);
     if (preferences) this.auth.applyWorkspacePreferences(preferences);
+  }
+
+  // A short reason for the sync status: the server's own message when there is
+  // one, otherwise the HTTP status.
+  private errorReason(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      const message = typeof error.error?.error === 'string' ? error.error.error : '';
+      return (message || `HTTP ${error.status}`).slice(0, 200);
+    }
+    return error instanceof Error ? error.message.slice(0, 200) : '';
   }
 
   private isOfflineError(error: unknown) {
