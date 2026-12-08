@@ -12,8 +12,9 @@ Ablauf und Status wie in der globalen CLAUDE.md.
 
 - Gearbeitet wird auf `tech-kev` (Default-Branch). `main` ist ein unveränderter Spiegel von Upstream, dort nie committen.
 - Größere Änderungen auf einem Feature-Branch, dann mit Merge-Commit nach `tech-kev`.
-- Upstream-Dateien möglichst nicht ändern. Jede Änderung an einer Upstream-Datei in die Tabelle
-  „Geänderte Upstream-Dateien“ in `FORK.md` eintragen (was, warum, wann zurückbauen).
+- Der Fork ist eine eigenständige Weiterentwicklung (Kevin, 2026-12-08): so bauen, wie es technisch am besten ist,
+  auch direkt in Upstream-Dateien, ohne Rücksicht auf konfliktfreie Merges. Upstream-Syncs weiter übernehmen,
+  Konflikte selbst lösen (im Zweifel gewinnt der Fork-Stand). Größere Abweichungen kurz in `FORK.md` festhalten.
 - Upstream ist englisch: Bestehende Dateien englisch weiterführen, Fork-Kommentare im Code mit `Fork tech-kev (SOF-xx):` kennzeichnen.
 - Dateien mit CRLF (z. B. `translations/pl.json`) zeilenendenerhaltend bearbeiten.
 

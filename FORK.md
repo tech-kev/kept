@@ -5,8 +5,15 @@ Kept im Homelab selbst zu betreiben: eigenes Docker-Image aus diesem Repo,
 automatischer Abgleich mit Upstream und Deployment über Portainer auf OMV
 (`192.168.0.204`).
 
-Grundsatz: **Keine Upstream-Datei wird geändert.** Alles Fork-Eigene liegt in
-neuen Dateien, damit Upstream-Merges konfliktfrei bleiben:
+Grundsatz (seit 2026-12-08, Kevins Entscheidung): **Der Fork ist eine eigenständige
+Weiterentwicklung.** Änderungen werden so gebaut, wie es technisch am besten ist,
+auch direkt in Upstream-Dateien. Rücksicht auf konfliktfreie Upstream-Merges
+spielt keine Rolle mehr. Upstream wird weiter übernommen (Sync-Workflow), bei
+Konflikten gewinnt im Zweifel der Fork-Stand, Upstream-Verbesserungen werden
+von Hand eingearbeitet. Die Tabellen unten bleiben als Übersicht, was der Fork
+anders macht; neue Einträge sind nur noch für größere Abweichungen nötig.
+
+Eigene Dateien des Forks:
 
 | Datei | Zweck |
 |---|---|
