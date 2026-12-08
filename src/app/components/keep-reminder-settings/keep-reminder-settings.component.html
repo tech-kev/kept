@@ -1,4 +1,4 @@
-<!-- Fork tech-kev (SOF-106): Vorschläge und Tageszeiten für Erinnerungen. Styles: fork-keep-look.scss (Einstellungen). -->
+<!-- Fork tech-kev (SOF-106): Erinnerungs-Einstellungen (am Konto). Styles: fork-keep-look.scss (Einstellungen). -->
 <div class="settings-group keep-reminder-settings">
   <h2 class="group-title">{{ 'keep_settings.reminders' | translate }}</h2>
   <div class="preferences-list">
@@ -34,7 +34,7 @@
       </div>
       <label class="toggle-label">
         <input type="checkbox" [attr.aria-label]="'keep_settings.move_to_top' | translate"
-          [checked]="account.reminderMoveToTop" (change)="account.setReminderMoveToTop($any($event.target).checked)">
+          [checked]="forkUi.reminderMoveToTop" (change)="forkUi.setReminderMoveToTop($any($event.target).checked)">
       </label>
     </div>
     <div class="preference-row">

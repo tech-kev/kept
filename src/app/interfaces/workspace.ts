@@ -1,3 +1,4 @@
+import type { UiPreferences } from '../../../shared/ui-preferences';
 export type ResourceType = 'note' | 'reminder' | 'attachment' | 'label' | 'binder' | 'savedPlace' | 'preferences';
 export const RESOURCE_STORES: Record<ResourceType, string> = {
   note: 'notes', reminder: 'reminders', attachment: 'attachments', label: 'labels',
@@ -8,6 +9,8 @@ export type WorkspacePreferences = {
   language?: string;
   inheritSharedLabels?: boolean; inheritSharedBinders?: boolean;
   theme: 'light' | 'dark'; followSystemTheme: boolean; showPastReminders: boolean;
+  // Fork tech-kev (SOF-106): Oberflächen-Einstellungen (shared/ui-preferences)
+  uiPreferences?: Partial<UiPreferences>;
 };
 export interface Workspace {
   id: string;

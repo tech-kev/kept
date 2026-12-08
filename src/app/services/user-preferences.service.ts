@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { AuthService } from './auth.service';
+import { normalizeUiPreferences, resolveUiPreferences, UI_PREFERENCE_DEFAULTS, type UiPreferences } from '../../../shared/ui-preferences';
 
 export type NotePreviewTextSize = 'compact' | 'default' | 'large' | 'extra-large' | 'huge';
 export const NOTE_PREVIEW_TEXT_SIZES: readonly NotePreviewTextSize[] = ['compact', 'default', 'large', 'extra-large', 'huge'];
@@ -14,33 +15,48 @@ export interface UserPreferences {
   defaultNoteColor: string;
 }
 
-const DEFAULT_PREFERENCES: UserPreferences = {
-  useTwentyFourHourTime: false,
-  moveCompletedChecklistItemsToBottom: true,
-  richLinkPreviews: true,
-  notePreviewTextSize: 'default',
-  showPastReminders: false,
-  defaultNoteColor: '',
-};
+type UiPatch = Partial<UiPreferences>;
 
+/**
+ * Einstellungen des Kontos (bzw. des lokalen Arbeitsbereichs).
+ *
+ * Fork tech-kev (SOF-106): Auch die Oberflächen-Einstellungen (24-Stunden-Format,
+ * Checklisten, Link-Vorschauen, Textgröße, Suchfilter, Erinnerungs-Vorgaben)
+ * hängen am Konto und sind auf allen Geräten gleich. Sie laufen über die
+ * synchronisierten Konto-Einstellungen (uiPreferences, shared/ui-preferences.js),
+ * also auch offline über die Warteschlange. Änderungen wirken sofort; bis die
+ * Speicherung durch ist, liegen sie in einer Überlagerung über dem Kontowert.
+ */
 @Injectable({ providedIn: 'root' })
 export class UserPreferencesService {
-  private readonly storageKey = 'kept_user_preferences';
-  readonly preferences$ = new BehaviorSubject<UserPreferences>(this.load());
+  // Frühere Speicherorte auf dem Gerät, werden einmalig ins Konto übernommen.
+  private readonly legacyKeys = {
+    preferences: 'kept_user_preferences',
+    searchFilters: 'kept_show_search_filters',
+    presets: 'kept_reminder_presets',
+    timeSlots: 'kept_reminder_time_slots'
+  };
+  private readonly migratedKey = 'kept_ui_preferences_migrated';
+  private pendingUi: UiPatch = {};
   private loadedServerPreferenceToken = '';
 
+  readonly preferences$: BehaviorSubject<UserPreferences>;
+  readonly ui$: BehaviorSubject<UiPreferences>;
+
   constructor(private auth: AuthService) {
+    this.ui$ = new BehaviorSubject<UiPreferences>(this.computeUi());
+    this.preferences$ = new BehaviorSubject<UserPreferences>(this.compute());
     this.auth.accessChanges$.subscribe(user => {
-      if (this.auth.isLocal) { this.preferences$.next(this.load()); this.apply({ showPastReminders: this.auth.workspace.local?.preferences.showPastReminders === true, defaultNoteColor: this.auth.workspace.local?.preferences.defaultNoteColor || '' }); return; }
-      if (!user) {
-        this.loadedServerPreferenceToken = '';
-        this.apply({ showPastReminders: false, defaultNoteColor: '' });
-        return;
-      }
-      this.apply({ showPastReminders: user.showPastReminders === true, defaultNoteColor: user.defaultNoteColor || '' });
+      this.refresh();
+      if (this.auth.isLocal) { this.migrateLegacy(`local:${this.auth.workspace.local?.id || 'local'}`); return; }
+      if (!user) { this.loadedServerPreferenceToken = ''; return; }
       if (user.token === this.loadedServerPreferenceToken) return;
       this.loadedServerPreferenceToken = user.token;
-      this.auth.loadAccountPreferences().catch(() => {});
+      // Erst den aktuellen Stand vom Server holen, dann alte Gerätewerte nur
+      // für Einstellungen übernehmen, die im Konto noch fehlen.
+      this.auth.loadAccountPreferences()
+        .then(() => this.migrateLegacy(`user:${user.id}`))
+        .catch(() => {});
     });
   }
 
@@ -48,64 +64,111 @@ export class UserPreferencesService {
     return this.preferences$.value;
   }
 
+  /** Oberflächen-Einstellungen mit Standardwerten. */
+  get ui() {
+    return this.ui$.value;
+  }
+
   update(patch: Partial<UserPreferences>) {
-    this.apply(patch);
+    const ui: UiPatch = {};
+    for (const key of ['useTwentyFourHourTime', 'moveCompletedChecklistItemsToBottom', 'richLinkPreviews', 'notePreviewTextSize'] as const) {
+      if (patch[key] !== undefined) (ui as any)[key] = patch[key];
+    }
+    void this.updateUi(ui);
+  }
+
+  async updateUi(patch: UiPatch) {
+    const clean = normalizeUiPreferences(patch);
+    if (!Object.keys(clean).length) return;
+    this.pendingUi = { ...this.pendingUi, ...clean };
+    this.refresh();
+    try {
+      await this.auth.updateAccountPreferences({ uiPreferences: clean });
+    } catch (error) {
+      console.warn('Could not save the setting to the account', error);
+    } finally {
+      for (const key of Object.keys(clean) as Array<keyof UiPreferences>) {
+        if (JSON.stringify(this.pendingUi[key]) === JSON.stringify(clean[key])) delete this.pendingUi[key];
+      }
+      this.refresh();
+    }
   }
 
   async updateShowPastReminders(enabled: boolean) {
     const previous = this.value.showPastReminders;
-    this.apply({ showPastReminders: enabled });
+    this.preferences$.next({ ...this.value, showPastReminders: enabled });
     try {
       await this.auth.updateAccountPreferences({ showPastReminders: enabled });
     } catch (error) {
-      this.apply({ showPastReminders: previous });
+      this.preferences$.next({ ...this.value, showPastReminders: previous });
       throw error;
     }
+    this.refresh();
   }
 
   async updateDefaultNoteColor(color: string) {
     if (color !== '' && !/^#[0-9a-f]{6}$/i.test(color)) return;
     const previous = this.value.defaultNoteColor;
-    this.apply({ defaultNoteColor: color });
+    this.preferences$.next({ ...this.value, defaultNoteColor: color });
     try { await this.auth.updateAccountPreferences({ defaultNoteColor: color }); }
-    catch (error) { this.apply({ defaultNoteColor: previous }); throw error; }
+    catch (error) { this.preferences$.next({ ...this.value, defaultNoteColor: previous }); throw error; }
+    this.refresh();
   }
 
-  private get scopedStorageKey() { return this.auth?.isLocal ? `${this.storageKey}:${this.auth.workspace.local?.id || 'local'}` : this.storageKey; }
+  private refresh() {
+    const ui = this.computeUi();
+    if (JSON.stringify(ui) !== JSON.stringify(this.ui$.value)) this.ui$.next(ui);
+    const value = this.compute();
+    if (JSON.stringify(value) !== JSON.stringify(this.preferences$.value)) this.preferences$.next(value);
+  }
 
-  private load(): UserPreferences {
-    try {
-      const raw = localStorage.getItem(this.scopedStorageKey);
-      if (!raw) return { ...DEFAULT_PREFERENCES };
-      const parsed = JSON.parse(raw) as Partial<UserPreferences>;
-      return {
-        useTwentyFourHourTime: parsed.useTwentyFourHourTime === true,
-        moveCompletedChecklistItemsToBottom: parsed.moveCompletedChecklistItemsToBottom !== false,
-        richLinkPreviews: parsed.richLinkPreviews !== false,
-        notePreviewTextSize: this.normalizeNotePreviewTextSize(parsed.notePreviewTextSize),
-        showPastReminders: parsed.showPastReminders === true,
-        defaultNoteColor: '',
-      };
-    } catch {
-      return { ...DEFAULT_PREFERENCES };
+  private computeUi(): UiPreferences {
+    return resolveUiPreferences({ ...this.auth.uiPreferences, ...this.pendingUi });
+  }
+
+  private compute(): UserPreferences {
+    const ui = this.computeUi();
+    const local = this.auth.isLocal ? this.auth.workspace.local?.preferences : null;
+    return {
+      useTwentyFourHourTime: ui.useTwentyFourHourTime,
+      moveCompletedChecklistItemsToBottom: ui.moveCompletedChecklistItemsToBottom,
+      richLinkPreviews: ui.richLinkPreviews,
+      notePreviewTextSize: ui.notePreviewTextSize,
+      showPastReminders: local ? local.showPastReminders === true : this.auth.currentUser?.showPastReminders === true,
+      defaultNoteColor: this.auth.defaultNoteColor
+    };
+  }
+
+  /** Einmalig pro Konto: Gerätewerte von früher übernehmen, wenn das Konto noch keinen Wert hat. */
+  private migrateLegacy(scope: string) {
+    let done: string[] = [];
+    try { done = JSON.parse(localStorage.getItem(this.migratedKey) || '[]'); } catch {}
+    if (!Array.isArray(done) || done.includes(scope)) return;
+    const legacy = this.readLegacy(scope.startsWith('local:') ? scope.slice('local:'.length) : null);
+    const account = this.auth.uiPreferences;
+    const patch: UiPatch = {};
+    for (const [key, value] of Object.entries(legacy) as Array<[keyof UiPreferences, unknown]>) {
+      if (account[key] !== undefined) continue;
+      if (JSON.stringify(value) === JSON.stringify(UI_PREFERENCE_DEFAULTS[key])) continue;
+      (patch as any)[key] = value;
     }
+    try { localStorage.setItem(this.migratedKey, JSON.stringify([...done, scope])); } catch {}
+    if (Object.keys(patch).length) void this.updateUi(patch);
   }
 
-  private normalizeNotePreviewTextSize(value: unknown): NotePreviewTextSize {
-    return (NOTE_PREVIEW_TEXT_SIZES as readonly string[]).includes(value as string)
-      ? value as NotePreviewTextSize
-      : 'default';
-  }
-
-  private apply(patch: Partial<UserPreferences>) {
-    const next = { ...this.value, ...patch };
-    this.preferences$.next(next);
-    this.save(next);
-  }
-
-  private save(value: UserPreferences) {
-    try {
-      localStorage.setItem(this.scopedStorageKey, JSON.stringify(value));
-    } catch {}
+  private readLegacy(localWorkspaceId: string | null): UiPatch {
+    const read = (key: string) => {
+      try { return JSON.parse(localStorage.getItem(key) ?? 'null'); } catch { return null; }
+    };
+    const preferences = read(localWorkspaceId ? `${this.legacyKeys.preferences}:${localWorkspaceId}` : this.legacyKeys.preferences) || {};
+    return normalizeUiPreferences({
+      useTwentyFourHourTime: preferences.useTwentyFourHourTime,
+      moveCompletedChecklistItemsToBottom: preferences.moveCompletedChecklistItemsToBottom,
+      richLinkPreviews: preferences.richLinkPreviews,
+      notePreviewTextSize: preferences.notePreviewTextSize,
+      showSearchFilters: read(this.legacyKeys.searchFilters) ?? undefined,
+      reminderPresets: read(this.legacyKeys.presets) ?? undefined,
+      reminderTimeSlots: read(this.legacyKeys.timeSlots) ?? undefined
+    });
   }
 }

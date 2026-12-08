@@ -38,7 +38,7 @@ const { authenticateRealtime } = require('./realtime-auth');
 const { initNativeClientSchema, occurrenceId } = require('./native-client');
 const { mountImageProxyRoutes } = require('./image-proxy');
 const { nextRepeatDueAt, isRepeatOccurrence } = require('./reminder-recurrence');
-const { initForkPreferencesSchema, mountForkPreferenceRoutes } = require('./fork-preferences'); // Fork tech-kev (SOF-106)
+const { normalizeUiPreferences, validateUiPreferencesPatch } = require('../shared/ui-preferences'); // Fork tech-kev (SOF-106)
 const { initOAuthTables, mountOAuthAndMcpRoutes, oauthTokenCanCallApi, resolveOAuthAccessToken,
   oidcSettings, passwordLoginDisabled, requirePasswordLoginEnabled, validateOidcOnlyConfiguration } = require('./oauth-mcp');
 const mailer = require('./mailer');
@@ -701,6 +701,20 @@ async function init() {
   if (!userColumns.some(column => column.name === 'language')) {
     await run(`ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT 'system'`);
   }
+  // Fork tech-kev (SOF-106): Oberflächen-Einstellungen am Konto (shared/ui-preferences.js).
+  if (!userColumns.some(column => column.name === 'uiPreferences')) {
+    await run(`ALTER TABLE users ADD COLUMN uiPreferences TEXT NOT NULL DEFAULT '{}'`);
+  }
+  // Übergangslösung vom 2026-12-07 (eigene Tabelle) in uiPreferences übernehmen.
+  if (await get("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'fork_user_preferences'")) {
+    for (const row of await all("SELECT userId, value FROM fork_user_preferences WHERE key = 'reminderMoveToTop'")) {
+      const user = await get('SELECT uiPreferences FROM users WHERE id = ?', [row.userId]);
+      if (!user) continue;
+      const value = { ...normalizeUiPreferences(user.uiPreferences), ...normalizeUiPreferences({ reminderMoveToTop: JSON.parse(row.value) }) };
+      await run('UPDATE users SET uiPreferences = ? WHERE id = ?', [JSON.stringify(value), row.userId]);
+    }
+    await run('DROP TABLE fork_user_preferences');
+  }
   if (!userColumns.some(column => column.name === 'mcpEnabled')) {
     await run(`ALTER TABLE users ADD COLUMN mcpEnabled INTEGER NOT NULL DEFAULT 0`);
   }
@@ -1250,7 +1264,6 @@ async function init() {
     )
   `);
   await initNativeClientSchema({ run, get, all });
-  await initForkPreferencesSchema({ run }); // Fork tech-kev (SOF-106)
   await initOAuthTables({ run, all });
   await validateOidcOnlyConfiguration({ get });
   await browserSessions.init();
@@ -1312,6 +1325,7 @@ function publicUser(user) {
     showPastReminders: !!user.showPastReminders,
     inheritSharedLabels: user.inheritSharedLabels !== 0,
     inheritSharedBinders: user.inheritSharedBinders !== 0,
+    uiPreferences: normalizeUiPreferences(user.uiPreferences), // Fork tech-kev (SOF-106)
     totpEnabled: !!user.totpEnabled,
     hasBackupCodes: !!user.totpBackupCodes,
     email: user.email || '',
@@ -4438,6 +4452,14 @@ app.get('/api/users/me/preferences', requireAuth, asyncRoute(async (req, res) =>
 app.patch('/api/users/me/preferences', requireAuth, asyncRoute(async (req, res) => {
   const assignments = [];
   const params = [];
+  // Fork tech-kev (SOF-106): Oberflächen-Einstellungen werden mit den gespeicherten zusammengeführt.
+  if (req.body.uiPreferences !== undefined) {
+    const checked = validateUiPreferencesPatch(req.body.uiPreferences);
+    if (!checked.ok) return res.status(400).json({ error: checked.error });
+    const current = await get('SELECT uiPreferences FROM users WHERE id = ?', [req.user.id]);
+    assignments.push('uiPreferences = ?');
+    params.push(JSON.stringify({ ...normalizeUiPreferences(current?.uiPreferences), ...checked.value }));
+  }
   if (req.body.defaultNoteColor !== undefined) {
     const color = req.body.defaultNoteColor;
     if (typeof color !== 'string' || (color !== '' && !/^#[0-9a-f]{6}$/i.test(color))) return res.status(400).json({ error: 'Invalid default note colour.' });
@@ -9282,7 +9304,6 @@ app.get('/api/link-preview', requireAuth, previewLimiter, asyncRoute(async (req,
 }));
 
 mountImageProxyRoutes(app, { requireAuthOrQueryToken: requireAuth, asyncRoute, publicRequestOptions, absolutizeUrl, previewLimiter });
-mountForkPreferenceRoutes(app, { requireAuth, asyncRoute, run, all }); // Fork tech-kev (SOF-106)
 
 // ─── Google Takeout import ───────────────────────────────────────────────────
 
