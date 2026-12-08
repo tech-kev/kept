@@ -637,7 +637,37 @@ export class InputComponent implements OnInit {
   toggleChecklist() {
     const id = this.cursorChecklistId()
     if (id) this.removeChecklistWithUndo(id)
-    else this.insertChecklist()
+    else if (!this.convertBodyToChecklist()) this.insertChecklist()
+  }
+
+  // Fork tech-kev (SOF-120): Wie Google Keep werden beim Einschalten der Kästchen
+  // die Textzeilen einer Notiz ohne Liste direkt zu Listeneinträgen. Aufzählungs-
+  // und Kästchenzeichen ("- ", "[x]") werden dabei wie beim Einfügen erkannt.
+  // Text mit Codeblöcken, Bildern, Tabellen oder Link-Vorschauen bleibt
+  // unverändert, dann kommt wie bisher eine neue Liste an die Cursorposition.
+  private convertBodyToChecklist(): boolean {
+    const body = this.noteBody?.nativeElement
+    if (!body || this.isCbox.value || this.checkBoxes.length) return false
+    if (body.querySelector('pre, img, table, hr, .editor-link-preview-slot')) return false
+    const items = parseChecklistLines(body.innerText.replace(/[\u200b-\u200d\ufeff]/g, '')).items
+      .filter(item => item.text.trim())
+    if (!items.length) return false
+    const before = this.checklistModeSnapshot()
+    const id = createUuid()
+    const taken = new Set(before.checkBoxes.map(row => row.id))
+    const rows = items.map(item => ({
+      id: this.newChecklistItemId(taken), listId: id, data: checklistItemHtml(item.text.trim()), done: item.done, indentLevel: item.indentLevel }))
+    this.activeChecklistId = id
+    this.applyChecklistModeSnapshot({ ...before,
+      bodyHtml: serializeChecklistBody([{ type: 'text', html: '' }, { type: 'checklist', id }, { type: 'text', html: '' }]),
+      checkBoxes: [...before.checkBoxes, ...rows], isCbox: true, isHybridNote: false })
+    this.recordChecklistModeChange(before)
+    const row = this.noteContainer.nativeElement.querySelector<HTMLDivElement>(`[data-cbox-id="${rows[rows.length - 1].id}"]`)
+    if (row) {
+      const caret = document.createRange(); caret.selectNodeContents(row); caret.collapse(false)
+      this.focusCboxAtRange(row, caret)
+    }
+    return true
   }
 
   // Removes the list the cursor is in; a snackbar offers Undo (the toolbar's

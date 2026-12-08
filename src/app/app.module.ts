@@ -31,6 +31,7 @@ import { KeepReminderComponent } from './components/keep-reminder/keep-reminder.
 import { KeepSheetComponent } from './components/keep-sheet/keep-sheet.component'; // Fork tech-kev (SOF-106)
 import { KeepNoteFindComponent } from './components/keep-note-find/keep-note-find.component'; // Fork tech-kev (SOF-106)
 import { KeepReminderSettingsComponent } from './components/keep-reminder-settings/keep-reminder-settings.component'; // Fork tech-kev (SOF-106)
+import { KeepMarqueeSelectDirective } from './components/keep-marquee/keep-marquee-select.directive'; // Fork tech-kev (SOF-124)
 import { ManagedNoticeBannerComponent } from './components/managed-notice-banner/managed-notice-banner.component';
 import { MergeDialogComponent } from './components/merge-dialog/merge-dialog.component';
 import { QuickAddSavedComponent } from './components/quick-add-saved/quick-add-saved.component';
@@ -77,6 +78,7 @@ import { UiTextPipe, UiPluralPipe, UiDatePipe } from './i18n/ui-text.pipe';
         KeepSheetComponent, // Fork tech-kev (SOF-106)
         KeepNoteFindComponent, // Fork tech-kev (SOF-106)
         KeepReminderSettingsComponent, // Fork tech-kev (SOF-106)
+        KeepMarqueeSelectDirective, // Fork tech-kev (SOF-124)
         ManagedNoticeBannerComponent,
         MergeDialogComponent,
         QuickAddSavedComponent,
