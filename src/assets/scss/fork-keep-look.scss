@@ -660,3 +660,22 @@ body app-settings {
     gap: 8px;
   }
 }
+
+// Auswahlrechteck in der Übersicht (keep-marquee-select, SOF-124).
+.kk-marquee {
+  position: absolute;
+  z-index: 900;
+  pointer-events: none;
+  border: 1px solid rgb(232 234 237 / 30%);
+  background: rgb(154 160 166 / 22%);
+}
+
+body.light-theme .kk-marquee {
+  border-color: rgb(60 64 67 / 25%);
+  background: rgb(60 64 67 / 12%);
+}
+
+body.kk-marquee-active {
+  user-select: none;
+  cursor: default;
+}
