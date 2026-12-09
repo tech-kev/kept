@@ -47,6 +47,11 @@
 }
 
 
+@if (keepReminderNote) {
+  <app-keep-reminder [mode]="keepReminderMode" [anchor]="keepReminderAnchor" [existing]="keepReminderExisting"
+    (saved)="keepReminderSaved($event)" (removed)="keepReminderRemoved()" (closed)="closeKeepReminder()"></app-keep-reminder>
+}
+
 <!-- Reminder date dialog. Rendered at component root so it escapes the
      transformed .note-container ancestors (bricks.js masonry positions
      each note via translate3d, which creates a containing block for

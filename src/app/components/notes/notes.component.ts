@@ -34,6 +34,7 @@ import { UserPreferencesService } from 'src/app/services/user-preferences.servic
 import { ensureTimepickerWheelPlugin } from 'src/app/utils/timepicker-wheel';
 import { descendantIndexes, normalizeIndentLevel, normalizeIndentLevels } from 'src/app/utils/checkbox-indent';
 import type { InputComponent } from '../input/input.component';
+import type { KeepReminderExisting, KeepReminderResult } from '../keep-reminder/keep-reminder.component';
 
 declare var Snackbar: any;
 type PluginListenerHandle = { remove: () => Promise<void> | void };
@@ -2749,6 +2750,8 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     // will trigger the system date picker.
     this.promptForNotificationPermission()
 
+    if (this.openKeepReminder(note, event)) return
+
     // If the note already has a reminder, toggle the inline "Remove reminder"
     // panel. When no reminder exists, the transparent date input overlaid
     // on the alarm icon receives the same tap and the OS opens its native
@@ -2773,6 +2776,42 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
       document.removeEventListener('mousedown', this.pickerOutsideHandler)
       setTimeout(() => document.addEventListener('mousedown', this.pickerOutsideHandler), 0)
     }
+  }
+
+  // Fork tech-kev (SOF-110): The overview uses the same Keep-style reminder as
+  // the editor. The previous date dialog stays for location reminders.
+  keepReminderNote: NoteI | null = null
+  keepReminderMode: 'sheet' | 'menu' = 'menu'
+  keepReminderAnchor: HTMLElement | null = null
+  keepReminderExisting: KeepReminderExisting | null = null
+
+  private openKeepReminder(note: NoteI, event: Event): boolean {
+    const displayed = this.getDisplayedReminderForNote(note.id!)
+    if (displayed && (!displayed.dueAtUtc || displayed.managedExternally)) return false
+    this.closeReminderPicker()
+    this.keepReminderAnchor = (event.currentTarget as HTMLElement | null) || null
+    this.keepReminderMode = this.keepReminderAnchor && !isNativePhonePlatform() && window.innerWidth >= 600 ? 'menu' : 'sheet'
+    this.keepReminderExisting = displayed?.dueAtUtc ? { dueAtUtc: displayed.dueAtUtc, repeatRule: displayed.repeatRule ?? null } : null
+    this.keepReminderNote = note
+    return true
+  }
+
+  closeKeepReminder() {
+    this.keepReminderNote = null
+    this.keepReminderExisting = null
+    this.keepReminderAnchor = null
+  }
+
+  keepReminderSaved(result: KeepReminderResult) {
+    const note = this.keepReminderNote
+    this.closeKeepReminder()
+    if (note) void this.setReminder(result.date, note, result.repeatRule)
+  }
+
+  keepReminderRemoved() {
+    const note = this.keepReminderNote
+    this.closeKeepReminder()
+    if (note) void this.clearReminder(note, new Event('click'))
   }
 
   reschedulePastReminderForNote(note: NoteI, event: Event) {
@@ -2997,14 +3036,14 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     }
   }
 
-  async setReminder(date: Date, note: NoteI) {
+  async setReminder(date: Date, note: NoteI, repeatRuleOverride?: ReminderRepeatRule | null) {
     // Permission was already prompted synchronously when the picker opened
     // (toggleReminderPicker → promptForNotificationPermission). Re-prompt
     // here as a backup for users who jumped straight to a custom date input.
     this.promptForNotificationPermission()
     const existing = note.id ? this.getDisplayedReminderForNote(note.id) : undefined
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-    const repeatRule = this.selectedReminderRepeatRule()
+    const repeatRule = repeatRuleOverride !== undefined ? repeatRuleOverride : this.selectedReminderRepeatRule()
     this.closeReminderPicker()
     let saved
     if (existing) {
