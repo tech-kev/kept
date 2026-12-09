@@ -594,7 +594,27 @@ export class NotesService {
     return localId;
   }
 
+  // Fork tech-kev (SOF-126): Like Keep, a note that is pinned or unpinned moves
+  // to the top of its new group instead of keeping its old rank there.
   async update(object: NoteI, id: number) {
+    const wasPinned = !!(await this.cachedOrLoadedNote(id))?.pinned;
+    await this.saveNote(object, id);
+    await this.moveToTopAfterPinChange(id, wasPinned, object.pinned);
+  }
+
+  async updateKey(object: UpdateKeyI, id: number) {
+    const wasPinned = !!(await this.cachedOrLoadedNote(id))?.pinned;
+    await this.saveNoteFields(object, id);
+    await this.moveToTopAfterPinChange(id, wasPinned, object.pinned);
+  }
+
+  private async moveToTopAfterPinChange(id: number, wasPinned: boolean, pinned: boolean | undefined) {
+    if (pinned === undefined || !!pinned === wasPinned || id === -1) return;
+    // A single id gets the newest rank, which sorts first within its pin group.
+    await this.reorder([id], id);
+  }
+
+  private async saveNote(object: NoteI, id: number) {
     const existingOrganization = await this.cachedOrLoadedNote(id);
     if (existingOrganization?.sharedOrganization) {
       const patch: Partial<Pick<NoteI, 'labels' | 'binder'>> = {};
@@ -678,7 +698,7 @@ export class NotesService {
     }).catch(error => console.error('Could not refresh saved note reminders', error));
   }
 
-  async updateKey(object: UpdateKeyI, id: number) {
+  private async saveNoteFields(object: UpdateKeyI, id: number) {
     const binderNote = (this.notesList$.value || []).find(note=>note.id===id);
     if (!this.auth.isLocal && binderNote && (!binderNote.ownerUserId || binderNote.ownerUserId===this.auth.currentUser?.id) && Object.keys(object).length===1 && object.binder!==undefined) {
       return this.moveBinder(id,{binderName:object.binder,binder:object.binder});
@@ -695,7 +715,7 @@ export class NotesService {
       object = content;
     }
     if (this.noteLock) object = await this.noteLock.sealOutgoing(object, existingOrganization);
-    if (this.offlineSync.writesLocally) return this.update(object as NoteI, id);
+    if (this.offlineSync.writesLocally) return this.saveNote(object as NoteI, id);
     object = this.canonicalizeNoteMedia(object);
     if (id === -1) return;
     const existing = await this.cachedOrLoadedNote(id);
