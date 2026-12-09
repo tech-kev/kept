@@ -1,8 +1,9 @@
 import { uiText, uiPlural } from 'src/app/i18n/messages';
-import { Injectable, NgZone } from '@angular/core';
+import { Injectable, NgZone, inject } from '@angular/core';
+import { NavigationEnd, Router } from '@angular/router';
 import { NoteI, NoteModelI, UpdateKeyI } from '../interfaces/notes';
 import { NotesService } from './notes.service';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { BehaviorSubject, Subject, filter } from 'rxjs';
 import { LabelsService } from './labels.service';
 import { LabelI, LabelModelI } from '../interfaces/labels';
 import { createDemoNotes, demoWelcomeText } from '../utils/demo-notes';
@@ -45,6 +46,7 @@ export class SharedService {
     private ngZone: NgZone,
     private binders: BindersService
   ) {
+    this.watchSearchUrl()
     // Wire the result subscriptions once. Loads happen in response to
     // currentUser$ — that way a fresh login (or a session that arrives
     // after async auth bootstrap, common on iOS Safari/PWA) triggers a
@@ -169,6 +171,57 @@ export class SharedService {
   setSearchQuery(query: string) {
     this.searchQuery = query
     this.Notes.setSearchQuery(query)
+    this.writeSearchToUrl()
+  }
+
+  // Fork tech-kev (SOF-127): The search lives in the URL as ?q=, so a reload
+  // (or a copied link) opens the same search again.
+  private readonly router = inject(Router)
+  private searchUrlRestored = false
+  private searchUrlTimer?: ReturnType<typeof setTimeout>
+
+  private watchSearchUrl() {
+    this.router.events.pipe(filter(event => event instanceof NavigationEnd)).subscribe(() => this.syncSearchWithUrl())
+    if (this.router.navigated) this.syncSearchWithUrl()
+  }
+
+  private syncSearchWithUrl() {
+    if (!this.isSearchRoute(this.router.url)) return
+    const urlQuery = String(this.router.parseUrl(this.router.url).queryParams['q'] || '')
+    if (!this.searchUrlRestored) {
+      this.searchUrlRestored = true
+      if (urlQuery.trim() && !this.searchQuery) {
+        this.searchQuery = urlQuery
+        this.Notes.setSearchQuery(urlQuery)
+        return
+      }
+    }
+    // Other navigation (labels, archive, an opened note) keeps the search.
+    if (urlQuery !== this.searchUrlValue()) this.writeSearchToUrl()
+  }
+
+  private writeSearchToUrl() {
+    if (this.searchUrlTimer) clearTimeout(this.searchUrlTimer)
+    this.searchUrlTimer = setTimeout(() => {
+      this.searchUrlTimer = undefined
+      if (!this.isSearchRoute(this.router.url)) return
+      const tree = this.router.parseUrl(this.router.url)
+      const query = this.searchUrlValue()
+      if (String(tree.queryParams['q'] || '') === query) return
+      if (query) tree.queryParams['q'] = query
+      else delete tree.queryParams['q']
+      // Replace the entry and keep its state (e.g. the open note's history entry).
+      void this.router.navigateByUrl(tree, { replaceUrl: true, state: { ...(window.history.state || {}) } }).catch(console.error)
+    }, 300)
+  }
+
+  private searchUrlValue() {
+    return this.searchQuery.trim() ? this.searchQuery : ''
+  }
+
+  private isSearchRoute(url: string) {
+    const path = url.split(/[?#]/, 1)[0]
+    return !/^\/(settings|users|login|register|setup|welcome|invite|new)(\/|$)/.test(path)
   }
 
   setSearchScope(scope: 'all' | 'current') {
