@@ -420,7 +420,7 @@
           </button>
         }
         <button type="button" class="kk-sheet-item" (click)="keepSheet = null; toggleChecklist()">
-          <span class="material-symbols-outlined">check_box</span><span class="kk-label">{{ 'keep_note.checkboxes' | translate }}</span>
+          <span class="material-symbols-outlined">{{ toggleTargetChecklistId() ? 'check_box_outline_blank' : 'check_box' }}</span><span class="kk-label">{{ (toggleTargetChecklistId() ? 'keep_note.hide_checkboxes' : 'keep_note.checkboxes') | translate }}</span>
         </button>
         <button type="button" class="kk-sheet-item" (click)="keepSheet = null; openAttachmentPicker($event)">
           <span class="material-symbols-outlined">attach_file</span><span class="kk-label">{{ 'keep_note.attach_file' | translate }}</span>

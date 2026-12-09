@@ -1195,12 +1195,19 @@
     "keep_note.checkboxes": [
       "src/app/components/input/input.component.html"
     ],
+    "keep_note.checkboxes_hidden": [
+      "src/app/components/input/input.component.ts"
+    ],
     "keep_note.copied_to_clipboard": [
       "src/app/components/input/input.component.ts"
     ],
     "keep_note.find_in_note": [
       "src/app/components/input/input.component.html",
       "src/app/components/keep-note-find/keep-note-find.component.ts"
+    ],
+    "keep_note.hide_checkboxes": [
+      "src/app/components/input/input.component.html",
+      "src/app/components/input/input.component.ts"
     ],
     "keep_note.next_match": [
       "src/app/components/keep-note-find/keep-note-find.component.ts"
