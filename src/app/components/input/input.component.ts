@@ -630,13 +630,24 @@ export class InputComponent implements OnInit {
   }
 
   checklistToggleLabel() {
+    return this.toggleTargetChecklistId() ? uiText('keep_note.hide_checkboxes') : uiText('input.insert_checklist')
+  }
+
+  // Fork tech-kev (SOF-120): Die Liste, die der Kästchen-Knopf ausblendet: die mit dem
+  // Cursor, sonst die einzige Liste einer Notiz ohne weiteren Text (z. B. direkt nach
+  // dem Öffnen einer Einkaufsliste in der App).
+  toggleTargetChecklistId(): string | null {
     const id = this.cursorChecklistId()
-    return id ? this.removeChecklistLabel(id) : uiText('input.insert_checklist')
+    if (id) return id
+    return this.isCbox.value && this.checklistBlocks.length === 1 && !this.hasHybridBody() ? this.checklistBlocks[0].id : null
   }
 
   toggleChecklist() {
-    const id = this.cursorChecklistId()
-    if (id) this.removeChecklistWithUndo(id)
+    const id = this.toggleTargetChecklistId()
+    // Fork tech-kev (SOF-120): Kästchen ausblenden macht wie in Google Keep aus den
+    // Einträgen wieder Textzeilen, statt die Liste zu löschen. Löschen geht weiter
+    // über das ···-Menü der Liste.
+    if (id) this.removeChecklistWithUndo(id, true)
     else if (!this.convertBodyToChecklist()) this.insertChecklist()
   }
 
@@ -672,8 +683,8 @@ export class InputComponent implements OnInit {
 
   // Removes the list the cursor is in; a snackbar offers Undo (the toolbar's
   // Undo works too). The cursor moves to the text where the list was.
-  removeChecklistWithUndo(id: string) {
-    const index = this.removeChecklist(id)
+  removeChecklistWithUndo(id: string, asText = false) {
+    const index = asText ? this.convertChecklistToText(id) : this.removeChecklist(id)
     if (index < 0) return
     const listBefore = this.checklistBlocks[index - 1]?.id
     const body = listBefore ? this.bodyAfterChecklist(listBefore) : this.noteBody?.nativeElement
@@ -686,7 +697,7 @@ export class InputComponent implements OnInit {
       const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(caret)
     }
     try {
-      Snackbar.show({ pos: 'bottom-left', text: uiText('input.checklist_removed'), actionText: uiText('common.undo'), duration: 5000,
+      Snackbar.show({ pos: 'bottom-left', text: uiText(asText ? 'keep_note.checkboxes_hidden' : 'input.checklist_removed'), actionText: uiText('common.undo'), duration: 5000,
         onActionClick: () => { this.stepChecklistModeHistory('undo') } })
     } catch {}
   }
@@ -751,9 +762,9 @@ export class InputComponent implements OnInit {
 
   // Turns a list into lines of text where it was, one per item in the order
   // shown (checked state and nesting aren't kept). Undo brings it back.
-  convertChecklistToText(id: string, tooltipEl?: HTMLDivElement) {
+  convertChecklistToText(id: string, tooltipEl?: HTMLDivElement): number {
     if (tooltipEl) this.Shared.closeTooltip(tooltipEl)
-    this.replaceChecklist(id, before => {
+    return this.replaceChecklist(id, before => {
       const rows = before.checkBoxes.filter(row => checklistId(row) === id)
       const shown = this.preferences.value.moveCompletedChecklistItemsToBottom
         ? [...rows.filter(row => !row.done), ...rows.filter(row => row.done)] : rows
