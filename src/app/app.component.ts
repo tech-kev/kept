@@ -17,6 +17,7 @@ type CapacitorAppPlugin = {
     listenerFunc: (event: AppBackButtonEvent & { url?: string }) => void
   ) => Promise<PluginListenerHandle>;
   exitApp?: () => Promise<void>;
+  getLaunchUrl?: () => Promise<{ url?: string } | undefined>;
 };
 
 const CapacitorApp = registerPlugin<CapacitorAppPlugin>('App');
@@ -242,6 +243,22 @@ export class AppComponent implements OnInit, OnDestroy {
       });
     } catch (error) {
       console.warn('OIDC deep link listener unavailable', error);
+    }
+
+    // Fork tech-kev (SOF-139): appUrlOpen only reports links that arrive while
+    // Kept is running. If Android closed the app while the user signed in at the
+    // provider, the return link starts Kept again and used to be dropped.
+    try {
+      const launchUrl = (await CapacitorApp.getLaunchUrl?.())?.url || '';
+      if (!launchUrl.startsWith('kept://auth/oidc')) return;
+      // The launch link stays the same until Android starts the app again; don't
+      // reuse its single-use code after a reload.
+      const handledKey = 'kept_oidc_launch_url_handled';
+      if (localStorage.getItem(handledKey) === launchUrl) return;
+      localStorage.setItem(handledKey, launchUrl);
+      this.ngZone.run(() => this.handleOidcDeepLink(launchUrl));
+    } catch (error) {
+      console.warn('OIDC launch link unavailable', error);
     }
   }
 

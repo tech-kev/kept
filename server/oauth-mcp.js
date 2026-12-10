@@ -230,6 +230,8 @@ function validOidcReturnUrl(value) {
   return 'kept://auth/oidc';
 }
 
+const NATIVE_OIDC_STATE_PREFIX = 'native.';
+
 function oidcReturnTarget(flow, params) {
   const returnUrl = validOidcReturnUrl(flow?.returnUrl);
   if (!returnUrl) return '';
@@ -252,8 +254,21 @@ async function oidcClient(settings) {
     settings.clientSecret || undefined,
     undefined,
     isLoopback ? { execute: [client.allowInsecureRequests] } : undefined
-  );
+  ).catch(error => {
+    // Fork tech-kev (SOF-139): don't cache a failed discovery (e.g. the provider
+    // was unreachable while Kept started); retry it on the next sign-in.
+    oidcConfigPromise = undefined;
+    throw error;
+  });
   return { client, config: await oidcConfigPromise };
+}
+
+// Fork tech-kev (SOF-139): one readable line for the server log. openid-client
+// errors carry the provider's error code and description in separate fields.
+function describeOidcError(error) {
+  const parts = [error?.name, error?.code, error?.error, error?.error_description, error?.message, error?.cause?.message]
+    .filter(part => typeof part === 'string' && part.trim());
+  return [...new Set(parts)].join(' / ').slice(0, 500) || String(error).slice(0, 500);
 }
 
 function mountOAuthAndMcpRoutes(app, dependencies) {
@@ -466,17 +481,25 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
     res.json({ enabled: settings.enabled, name: settings.name, passwordLoginEnabled: !passwordLoginDisabled() });
   });
 
-  function redirectOidcError(res, flow, error) {
+  function oidcErrorTarget(flow, error) {
     const params = { oidc_error: error, oauth_request: flow.oauthRequest || '' };
-    return res.redirect(oidcReturnTarget(flow, params) || `/login?${new URLSearchParams(params)}`);
+    return oidcReturnTarget(flow, params) || `/login?${new URLSearchParams(params)}`;
   }
 
-  async function finishOidcLogin(res, user, flow) {
+  function redirectOidcError(res, flow, error) {
+    return res.redirect(oidcErrorTarget(flow, error));
+  }
+
+  async function oidcLoginTarget(user, flow) {
     const loginCode = randomToken('kept_login_');
     await run('INSERT INTO oidc_login_codes (codeHash, userId, createdAt, expiresAt) VALUES (?, ?, ?, ?)', [sha256(loginCode), user.id, new Date().toISOString(), addSeconds(60)]);
     const params = { oidc_code: loginCode };
     if (flow.oauthRequest) params.oauth_request = flow.oauthRequest;
-    res.redirect(oidcReturnTarget(flow, params) || `/login?${new URLSearchParams(params)}`);
+    return oidcReturnTarget(flow, params) || `/login?${new URLSearchParams(params)}`;
+  }
+
+  async function finishOidcLogin(res, user, flow) {
+    res.redirect(await oidcLoginTarget(user, flow));
   }
 
   async function pendingRegistration(token) {
@@ -551,7 +574,9 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
     if (!settings.enabled) return null;
     const nativeReturnUrl = validOidcReturnUrl(returnUrl);
     const { client, config } = await oidcClient(settings);
-    const state = client.randomState();
+    // Fork tech-kev (SOF-139): the prefix lets the callback send even an unknown
+    // or expired sign-in back to the app instead of the server's web login page.
+    const state = (nativeReturnUrl ? NATIVE_OIDC_STATE_PREFIX : '') + client.randomState();
     const nonce = client.randomNonce();
     const verifier = client.randomPKCECodeVerifier();
     const challenge = await client.calculatePKCECodeChallenge(verifier);
@@ -619,33 +644,80 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
     res.status(204).end();
   }));
 
+  // Fork tech-kev (SOF-139): results of recent callbacks, see the callback route.
+  // A repeat needs the exact callback URL (state and the provider's code), and
+  // the login code inside the result stays single-use and expires after 60 s.
+  const OIDC_CALLBACK_REPLAY_MS = 60 * 1000;
+  const recentOidcCallbacks = new Map();
+
   app.get('/api/auth/oidc/callback', asyncRoute(async (req, res) => {
+    // Fork tech-kev (SOF-139): every outcome is a redirect. Failures used to end
+    // in a bare JSON 500, or on the server's web login page even when the app
+    // started the sign-in, without saying why. Now the reason is logged and
+    // passed on as oidc_error/oidc_link, back to the app for app sign-ins.
     const settings = oidcSettings();
-    if (!settings.enabled) return res.redirect('/login?oidc_error=not_configured');
     const state = String(req.query.state || '');
-    const flow = await get('SELECT * FROM oidc_flows WHERE stateHash = ? AND expiresAt > ?', [sha256(state), new Date().toISOString()]);
-    if (!flow) return res.redirect('/login?oidc_error=expired');
-    await run('DELETE FROM oidc_flows WHERE stateHash = ?', [sha256(state)]);
-    const { client, config } = await oidcClient(settings);
-    const currentUrl = new URL(`${baseUrlFor(req)}${req.originalUrl}`);
-    const tokens = await client.authorizationCodeGrant(config, currentUrl, { pkceCodeVerifier: flow.codeVerifier, expectedState: state, expectedNonce: flow.nonce });
-    const claims = tokens.claims();
-    if (!claims?.sub) {
-      const target = oidcReturnTarget(flow, flow.linkUserId ? { oidc_link: 'missing_identity' } : { oidc_error: 'missing_identity' });
-      return res.redirect(target || (flow.linkUserId ? '/settings?oidc_link=missing_identity' : '/login?oidc_error=missing_identity'));
+    const stateHash = sha256(state);
+    const stateFlow = state.startsWith(NATIVE_OIDC_STATE_PREFIX) ? { returnUrl: 'kept://auth/oidc' } : {};
+    if (!settings.enabled) return res.redirect(oidcFailureTarget(req, stateFlow, 'not_configured'));
+    // The same callback URL can arrive twice (browser retry, the browser handing
+    // the page to an installed app or PWA, a second tap). The flow is single-use,
+    // so answer a repeat with the first result instead of "expired".
+    const replay = () => {
+      const previous = recentOidcCallbacks.get(stateHash);
+      if (!previous) return null;
+      if (previous.codeHash !== sha256(req.query.code)) {
+        return Promise.resolve(oidcFailureTarget(req, previous.flow, 'already_used', 'state was reused with a different authorization code'));
+      }
+      console.warn('[oidc] Callback opened again for the same sign-in; repeating the first result.');
+      return previous.target;
+    };
+    const repeated = replay();
+    if (repeated) return res.redirect(await repeated);
+    const flow = await get('SELECT * FROM oidc_flows WHERE stateHash = ? AND expiresAt > ?', [stateHash, new Date().toISOString()]);
+    const claimed = flow && (await run('DELETE FROM oidc_flows WHERE stateHash = ?', [stateHash])).changes;
+    if (!claimed) {
+      const concurrent = replay();
+      if (concurrent) return res.redirect(await concurrent);
+      return res.redirect(oidcFailureTarget(req, stateFlow, 'expired', state
+        ? 'unknown or expired state (sign-in took longer than 10 minutes, or the database changed since it started)'
+        : 'the provider sent no state parameter'));
     }
+    const entry = { codeHash: sha256(req.query.code), flow, target: completeOidcCallback(req, flow, settings, state) };
+    recentOidcCallbacks.set(stateHash, entry);
+    setTimeout(() => recentOidcCallbacks.delete(stateHash), OIDC_CALLBACK_REPLAY_MS).unref?.();
+    res.redirect(await entry.target);
+  }));
+
+  function oidcFailureTarget(req, flow, reason, detail = '') {
+    const fromApp = !!validOidcReturnUrl(flow?.returnUrl);
+    console.warn(`[oidc] ${flow?.linkUserId ? 'Account linking' : 'Sign-in'} failed: ${reason}${detail ? ` (${detail})` : ''}`
+      + ` [${fromApp ? 'app' : 'browser'}, redirect_uri ${baseUrlFor(req)}/api/auth/oidc/callback]`);
+    if (flow?.linkUserId) return oidcReturnTarget(flow, { oidc_link: reason }) || `/settings?oidc_link=${encodeURIComponent(reason)}`;
+    return oidcErrorTarget(flow || {}, reason);
+  }
+
+  async function completeOidcCallback(req, flow, settings, state) {
+    if (req.query.error) {
+      const description = req.query.error_description ? `: ${String(req.query.error_description).slice(0, 300)}` : '';
+      return oidcFailureTarget(req, flow, 'provider_error', `provider answered ${String(req.query.error).slice(0, 100)}${description}`);
+    }
+    let claims;
+    try {
+      const { client, config } = await oidcClient(settings);
+      const currentUrl = new URL(`${baseUrlFor(req)}${req.originalUrl}`);
+      const tokens = await client.authorizationCodeGrant(config, currentUrl, { pkceCodeVerifier: flow.codeVerifier, expectedState: state, expectedNonce: flow.nonce });
+      claims = tokens.claims();
+    } catch (error) {
+      return oidcFailureTarget(req, flow, 'token_exchange_failed', describeOidcError(error));
+    }
+    if (!claims?.sub) return oidcFailureTarget(req, flow, 'missing_identity', 'the ID token has no sub claim');
     const email = String(claims.email || '').trim().toLowerCase();
     if (flow.linkUserId) {
       const targetUser = await get('SELECT * FROM users WHERE id = ? AND enabled = 1', [flow.linkUserId]);
-      if (!targetUser) {
-        const target = oidcReturnTarget(flow, { oidc_link: 'account_unavailable' });
-        return res.redirect(target || '/settings?oidc_link=account_unavailable');
-      }
+      if (!targetUser) return oidcFailureTarget(req, flow, 'account_unavailable');
       const linkedIdentity = await get('SELECT userId FROM oidc_identities WHERE issuer = ? AND subject = ?', [settings.issuer, claims.sub]);
-      if (linkedIdentity && linkedIdentity.userId !== targetUser.id) {
-        const target = oidcReturnTarget(flow, { oidc_link: 'already_connected' });
-        return res.redirect(target || '/settings?oidc_link=already_connected');
-      }
+      if (linkedIdentity && linkedIdentity.userId !== targetUser.id) return oidcFailureTarget(req, flow, 'already_connected');
       const now = new Date().toISOString();
       if (linkedIdentity) {
         await run('UPDATE oidc_identities SET email = ?, updatedAt = ? WHERE issuer = ? AND subject = ?', [email || null, now, settings.issuer, claims.sub]);
@@ -655,31 +727,42 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
           [settings.issuer, claims.sub, targetUser.id, email || null, now, now]
         );
       }
-      const target = oidcReturnTarget(flow, { oidc_link: 'connected' });
-      return res.redirect(target || '/settings?oidc_link=connected');
+      return oidcReturnTarget(flow, { oidc_link: 'connected' }) || '/settings?oidc_link=connected';
     }
     const identity = await get('SELECT users.* FROM oidc_identities JOIN users ON users.id = oidc_identities.userId WHERE issuer = ? AND subject = ?', [settings.issuer, claims.sub]);
     if (!identity) {
-      if (await getAppSetting('selfRegistrationEnabled', 'false') !== 'true') return redirectOidcError(res, flow, 'no_account');
+      if (await getAppSetting('selfRegistrationEnabled', 'false') !== 'true') return oidcFailureTarget(req, flow, 'no_account', 'no Kept account is linked to this provider identity');
       const token = randomToken('kept_signup_'), now = new Date().toISOString();
       await run('DELETE FROM oidc_registrations WHERE expiresAt <= ? OR usedAt IS NOT NULL', [now]);
       await run(`INSERT INTO oidc_registrations(tokenHash,issuer,clientId,subject,email,displayName,username,returnUrl,oauthRequest,createdAt,expiresAt)
         VALUES(?,?,?,?,?,?,?,?,?,?,?)`, [sha256(token), settings.issuer, settings.clientId, claims.sub, email, String(claims.name || ''),
         String(claims.preferred_username || email.split('@')[0] || '').slice(0, 80), flow.returnUrl || null, flow.oauthRequest || '', now, addSeconds(PENDING_TTL_SECONDS)]);
-      return res.redirect(`/api/auth/oidc/register/${token}`);
+      return `/api/auth/oidc/register/${token}`;
     }
-    if (!identity.enabled) return redirectOidcError(res, flow, 'account_unavailable');
-    await finishOidcLogin(res, identity, flow);
-  }));
+    if (!identity.enabled) return oidcFailureTarget(req, flow, 'account_unavailable');
+    return oidcLoginTarget(identity, flow);
+  }
 
   const exchangeOidc = asyncRoute(async (req, res) => {
     const codeHash = sha256(req.body?.code);
     const record = await get('SELECT * FROM oidc_login_codes WHERE codeHash = ? AND usedAt IS NULL AND expiresAt > ?', [codeHash, new Date().toISOString()]);
-    if (!record) return res.status(400).json({ error: 'This SSO sign-in expired. Please try again.' });
+    // Fork tech-kev (SOF-139): log why the last step of a sign-in failed.
+    const client = req.path.includes('/browser/') ? 'browser' : 'app';
+    if (!record) {
+      const known = await get('SELECT usedAt FROM oidc_login_codes WHERE codeHash = ?', [codeHash]);
+      console.warn(`[oidc] Code exchange failed: ${!req.body?.code ? 'no code sent' : known?.usedAt ? 'code already used' : known ? 'code expired (older than 60 s)' : 'unknown code'} [${client}]`);
+      return res.status(400).json({ error: 'This SSO sign-in expired. Please try again.' });
+    }
     const user = await get('SELECT * FROM users WHERE id = ? AND enabled = 1', [record.userId]);
-    if (!user) return res.status(403).json({ error: 'This Kept account is not enabled.' });
+    if (!user) {
+      console.warn(`[oidc] Code exchange failed: account ${record.userId} is disabled [${client}]`);
+      return res.status(403).json({ error: 'This Kept account is not enabled.' });
+    }
     const result = await run('UPDATE oidc_login_codes SET usedAt = ? WHERE codeHash = ? AND usedAt IS NULL', [new Date().toISOString(), codeHash]);
-    if (!result.changes) return res.status(400).json({ error: 'This SSO sign-in was already used.' });
+    if (!result.changes) {
+      console.warn(`[oidc] Code exchange failed: code already used [${client}]`);
+      return res.status(400).json({ error: 'This SSO sign-in was already used.' });
+    }
     if (req.path === '/api/auth/browser/oidc/exchange') return browserSessions.finishLogin(req, res, user);
     res.json(await createSession(user));
   });

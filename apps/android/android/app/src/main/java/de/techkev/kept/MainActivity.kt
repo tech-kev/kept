@@ -4,11 +4,13 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.webkit.WebView
 import androidx.core.view.WindowCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.WebViewListener
 import de.techkev.kept.network.KeptWebViewClient
+import de.techkev.kept.notifications.DebugLog
 import de.techkev.kept.notifications.KeptNotifications
 import de.techkev.kept.plugins.KeptConnectionHeadersPlugin
 import de.techkev.kept.plugins.KeptDownloadsPlugin
@@ -49,9 +51,10 @@ class MainActivity : BridgeActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        addIntentHandler { activity, intent, _ ->
+        addIntentHandler { activity, intent, fromNewIntent ->
             // Rückleitung einer nativen SSO-Anmeldung (Umzug auf einen Server).
             NativeOidcRedirect.handle(intent).also { handled ->
+                activity.logOidcReturn(intent, fromNewIntent, handled)
                 if (handled) activity.startActivity(
                     ServerSignInActivity.intent(activity).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                 )
@@ -170,6 +173,27 @@ class MainActivity : BridgeActivity() {
         setIntent(intent)
     }
 
+    /**
+     * SOF-139: SSO-Rückleitung (kept://auth/oidc) im Logcat (Tag KeptSso) und im
+     * Debug-Log festhalten, ohne den Code selbst. Zeigt beim Testen, ob die App
+     * den Code oder welchen Fehler sie vom Server bekommen hat.
+     */
+    private fun logOidcReturn(intent: Intent, fromNewIntent: Boolean, handledNatively: Boolean) {
+        val data = intent.data ?: return
+        if (data.scheme != "kept" || data.host != "auth") return
+        val outcome = data.getQueryParameter("oidc_error")?.let { "Fehler $it" }
+            ?: data.getQueryParameter("oidc_link")?.let { "Verknüpfung $it" }
+            ?: if (!data.getQueryParameter("oidc_code").isNullOrBlank()) "Code erhalten" else "ohne Ergebnis"
+        val route = when {
+            handledNatively -> "native Anmeldung"
+            fromNewIntent -> "Frontend (appUrlOpen)"
+            else -> "Frontend (Kaltstart, getLaunchUrl)"
+        }
+        val message = "SSO-Rückleitung: $outcome, weiter an $route"
+        Log.i(SSO_TAG, message)
+        DebugLog.add(applicationContext, message)
+    }
+
     fun addIntentHandler(handler: IntentHandler) {
         intentHandlers += handler
     }
@@ -179,6 +203,7 @@ class MainActivity : BridgeActivity() {
 
     companion object {
         private const val EXTRA_SHARE_HANDLED = "de.techkev.kept.SHARE_HANDLED"
+        private const val SSO_TAG = "KeptSso"
     }
 
     @Suppress("DEPRECATION")
