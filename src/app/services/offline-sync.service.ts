@@ -45,6 +45,8 @@ export class OfflineSyncService implements OnDestroy {
   readonly uploadRejectedMessage = "A photo or file couldn't be uploaded. It's kept on this device and tried again each time Kept syncs. Your other changes still sync.";
   // Why the last sync failed, as the server put it, for the sync status (#226).
   readonly lastError$ = new BehaviorSubject('');
+  // The note that change was about, when there is one, so the status can link to it.
+  readonly lastErrorNoteId$ = new BehaviorSubject<number | null>(null);
   // Versions of a note lost to an edit on another device, to keep as copies (#225).
   readonly conflictCopies$ = new Subject<Record<string, any>>();
   static readonly CONFLICT_COPY_MIN_WAIT_MS = 30_000;
@@ -56,8 +58,14 @@ export class OfflineSyncService implements OnDestroy {
   // only gives up when no data has arrived for a while.
   private readonly snapshotIdleTimeoutMs = 30000;
   private readonly snapshotMaxMs = 10 * 60_000;
-  private readonly mediaCacheConcurrency = 3;
+  // Photos are kept for offline use in the background, two at a time, once
+  // the sync has been idle for a few seconds. Downloading them sooner, or more
+  // at once, held up the notes and the previews on screen (#231).
+  private readonly mediaCacheConcurrency = 2;
+  private readonly mediaCacheQuietSeconds = 3;
   private mediaCaching?: Promise<void>;
+  private mediaQueue: string[] = [];
+  private mediaPartition = '';
   private degradedUntil = 0;
   private connectionUnavailable = !navigator.onLine;
   private retryTimer?: ReturnType<typeof setTimeout>;
@@ -108,6 +116,7 @@ export class OfflineSyncService implements OnDestroy {
         this.storageBlocked$.next(false);
         this.uploadsRejected$.next(0);
         this.lastError$.next('');
+        this.lastErrorNoteId$.next(null);
         this.lastSyncedAt$.next(this.readLastSyncedAt());
         this.pendingRead++;
         this.pendingCount$.next(0);
@@ -346,6 +355,7 @@ export class OfflineSyncService implements OnDestroy {
             try { localStorage.setItem(`kept_last_synced_at:${identity.partition}`, String(time)); } catch {}
           }
           this.lastError$.next('');
+          this.lastErrorNoteId$.next(null);
           this.state$.next('saved');
         }
       }
@@ -359,6 +369,7 @@ export class OfflineSyncService implements OnDestroy {
       else {
         this.clearRetryTimer();
         this.rerun = false;
+        this.lastErrorNoteId$.next(await this.errorNoteId(error, identity.partition));
         this.lastError$.next(this.errorReason(error));
         this.state$.next('error');
         console.error('Offline sync failed', error);
@@ -569,12 +580,17 @@ export class OfflineSyncService implements OnDestroy {
     // reconcile drops only permanently refused changes (see
     // isPermanentRejection), so a failure that left the queue was refused for
     // good. Say so once rather than leaving the queue stuck on "Couldn't sync".
-    // A view setting dropped because its note is gone isn't worth a message (#211).
-    const quiet = new Set(entries.filter(entry => entry.type === 'note.view-state').map(entry => entry.operationId));
+    // A view setting or reminder dropped because its note is gone isn't worth
+    // a message (#211, #231).
+    const quiet = new Set(entries.filter(entry => entry.type === 'note.view-state' || entry.type === 'reminder.upsert').map(entry => entry.operationId));
     const refused = results.filter(result => !result.ok && !pendingIds.has(result.operationId) && !quiet.has(result.operationId));
     if (refused.length) this.announceRefusedChanges(refused);
     const failed = results.find(result => !result.ok && pendingIds.has(result.operationId));
-    if (failed) throw new Error(failed.error || 'A queued change could not be synchronized.');
+    if (failed) {
+      const entry = entries.find(item => item.operationId === failed.operationId);
+      throw Object.assign(new Error(failed.error || 'A queued change could not be synchronized.'),
+        { noteSyncId: entry ? this.entryNoteSyncId(entry) : undefined });
+    }
   }
 
   // Two devices changed a note before they synced (#225). The newer save still
@@ -722,6 +738,24 @@ export class OfflineSyncService implements OnDestroy {
     return error instanceof Error ? error.message.slice(0, 200) : '';
   }
 
+  // The note a queued change belongs to: the note itself, or the one a
+  // reminder, photo or file is attached to. Note order spans many notes.
+  private entryNoteSyncId(entry: OutboxEntry): string | undefined {
+    if (entry.type.startsWith('note.')) return entry.type === 'note.reorder' ? undefined : entry.syncId;
+    const noteSyncId = (entry.payload as Record<string, unknown> | undefined)?.['noteSyncId'];
+    return typeof noteSyncId === 'string' && noteSyncId ? noteSyncId : undefined;
+  }
+
+  // The id to open the note a failed change belongs to, if it is still here.
+  private async errorNoteId(error: unknown, partition: string): Promise<number | null> {
+    const syncId = (error as { noteSyncId?: unknown } | null)?.noteSyncId;
+    if (typeof syncId !== 'string' || !partition) return null;
+    try {
+      const id = (await this.store.getNoteBySyncId(partition, syncId))?.id;
+      return Number.isSafeInteger(id) && id !== 0 && id !== -1 ? id! : null;
+    } catch { return null; }
+  }
+
   private isOfflineError(error: unknown) {
     // The iOS native HTTP bridge uses -1 for transport failures; browser and
     // Android requests use 0. Neither status represents a server response.
@@ -778,15 +812,14 @@ export class OfflineSyncService implements OnDestroy {
     this.retryTimer = undefined;
   }
 
-  private cacheNoteMediaInBackground(notes: NoteI[], partition: string) {
-    // One run at a time; a newer snapshot starts after the current one.
-    const previous = this.mediaCaching || Promise.resolve();
-    const run = this.mediaCaching = previous.then(() => this.cacheSnapshotMedia(notes, partition)).catch(console.error)
-      .finally(() => { if (this.mediaCaching === run) this.mediaCaching = undefined; });
+  // Photos of the notes just shown go to the front of the queue, so they're
+  // kept before the rest of the library's.
+  keepNoteMediaOffline(notes: NoteI[]) {
+    if (this.currentPartition) this.cacheNoteMediaInBackground(notes, this.currentPartition, true);
   }
 
-  private async cacheSnapshotMedia(notes: NoteI[],partition = this.currentPartition) {
-    if (!this.currentPartition || !navigator.onLine) return;
+  private cacheNoteMediaInBackground(notes: NoteI[], partition: string, first = false) {
+    if (partition !== this.mediaPartition) { this.mediaQueue = []; this.mediaPartition = partition; }
     const urls = new Set<string>();
     for (const note of notes) {
       (note.images || []).forEach(image => {
@@ -796,12 +829,32 @@ export class OfflineSyncService implements OnDestroy {
         if (match[1]) urls.add(match[1]);
       }
     }
-    const queue = [...urls].filter(url => !url.startsWith('data:') && !url.startsWith('blob:'));
-    // A few at a time, skipping images already kept on this device, so a
+    const added = [...urls].filter(url => !url.startsWith('data:') && !url.startsWith('blob:'));
+    const rest = this.mediaQueue.filter(url => !urls.has(url));
+    this.mediaQueue = first ? [...added, ...rest] : [...rest, ...added];
+    // One run at a time; it takes whatever is queued, including photos queued while it runs.
+    this.mediaCaching ||= this.cacheQueuedMedia(partition).catch(console.error)
+      .finally(() => { this.mediaCaching = undefined; if (this.mediaQueue.length && this.mediaPartition === this.currentPartition) this.cacheNoteMediaInBackground([], this.mediaPartition); });
+  }
+
+  private async afterSyncIdle(partition: string) {
+    for (let idle = 0; idle < this.mediaCacheQuietSeconds;) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      if (this.destroyed || partition !== this.currentPartition) return false;
+      idle = this.running ? 0 : idle + 1;
+    }
+    return true;
+  }
+
+  private async cacheQueuedMedia(partition: string) {
+    if (!await this.afterSyncIdle(partition) || !navigator.onLine) return;
+    // A couple at a time, skipping images already kept on this device, so a
     // repeated full download doesn't fetch the whole photo library again.
     const worker = async () => {
-      for (let url = queue.shift(); url !== undefined; url = queue.shift()) {
-        if (partition !== this.currentPartition || !navigator.onLine) return;
+      for (;;) {
+        if (partition !== this.currentPartition || partition !== this.mediaPartition || !navigator.onLine) return;
+        const url = this.mediaQueue.shift();
+        if (url === undefined) return;
         try {
           const canonical = this.auth.canonicalImageUrl(url);
           if (await this.store.getBlob(partition, `media:${canonical}`)) continue;
