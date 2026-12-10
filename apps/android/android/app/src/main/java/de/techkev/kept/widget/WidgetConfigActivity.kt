@@ -64,7 +64,8 @@ class WidgetConfigActivity : ComponentActivity() {
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return finish()
         // Abbrechen beim Hinzufügen entfernt das Widget wieder.
         setResult(Activity.RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
-        val isNew = !intent.getBooleanExtra(EXTRA_RECONFIGURE, false)
+        // Auch beim Umkonfigurieren über den Launcher (ohne EXTRA_RECONFIGURE) „Speichern“ statt „Hinzufügen“ zeigen.
+        val isNew = !intent.getBooleanExtra(EXTRA_RECONFIGURE, false) && !WidgetPrefs.hasListConfig(this, widgetId)
         val notes = WidgetRepository.load(this).notes.filter { !it.trashed }
         val labels = notes.flatMap { it.labels }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
         val binders = notes.mapNotNull { it.binder }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
@@ -77,6 +78,8 @@ class WidgetConfigActivity : ComponentActivity() {
                     binders = binders,
                     isNew = isNew,
                     onSave = { config ->
+                        // Speichern und sofort neu zeichnen: Kopfzeile/Seitenleiste über update(),
+                        // die Zeilen (Abhaken an/aus) über notifyAppWidgetViewDataChanged (SOF-140).
                         WidgetPrefs.saveListConfig(this, widgetId, config)
                         val manager = AppWidgetManager.getInstance(this)
                         ListWidgetProvider.update(this, manager, widgetId)
@@ -126,6 +129,7 @@ private fun ListConfigScreen(
     var filters by remember { mutableStateOf(initial.filters) }
     var pinnedFirst by remember { mutableStateOf(initial.pinnedFirst) }
     var showCreate by remember { mutableStateOf(initial.showCreateButtons) }
+    var checkItems by remember { mutableStateOf(initial.checkItems) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -182,9 +186,22 @@ private fun ListConfigScreen(
             HorizontalDivider()
             ToggleRow(stringResource(R.string.widget_config_pinned_first), pinnedFirst) { pinnedFirst = it }
             ToggleRow(stringResource(R.string.widget_config_create_buttons), showCreate) { showCreate = it }
+            if (!showCreate) {
+                Text(
+                    stringResource(R.string.widget_config_create_buttons_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            ToggleRow(stringResource(R.string.widget_config_check_items), checkItems) { checkItems = it }
+            Text(
+                stringResource(if (checkItems) R.string.widget_config_check_items_on else R.string.widget_config_check_items_off),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(8.dp))
             Button(
-                onClick = { onSave(ListWidgetConfig(mode, filters, pinnedFirst, showCreate)) },
+                onClick = { onSave(ListWidgetConfig(mode, filters, pinnedFirst, showCreate, checkItems)) },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(if (isNew) R.string.widget_config_add else R.string.widget_config_save))

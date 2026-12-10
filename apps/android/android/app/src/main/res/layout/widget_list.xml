@@ -73,6 +73,19 @@
                 android:contentDescription="@string/widget_settings"
                 android:padding="8dp"
                 android:src="@drawable/ic_widget_settings" />
+
+            <!-- Neue Notiz, nur sichtbar, wenn die Seitenleiste ausgeblendet ist (SOF-140). -->
+            <ImageButton
+                android:id="@+id/widget_header_create"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:background="@drawable/widget_create_button"
+                android:contentDescription="@string/widget_create_plain"
+                android:padding="6dp"
+                android:src="@drawable/ic_widget_create_plain"
+                android:visibility="gone" />
         </LinearLayout>
 
         <FrameLayout

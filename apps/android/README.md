@@ -19,7 +19,7 @@ Plugin-Schnittstellen, die das Frontend von der offiziellen Kept-App erwartet
 | Erinnerungen | minutengenaue Wecker (auch wiederkehrend, gleiche Regeln wie der Server), Nachholen verpasster Termine, Benachrichtigungen bleiben nach Neustart erhalten. Im Web gesetzte Erinnerungen holt die App auch geschlossen ab: beim Verlassen der App und danach alle 15 Minuten, sobald Netz da ist (`reminders/ServerReminderSync.kt`) |
 | Ortserinnerungen¹ | Ankommen/Verlassen über Geofences plus Überwachungsdienst, Ortssuche (gespeicherte Orte, Adressen, OpenStreetMap), Kartenvorschau |
 | Teilen | Text, Links, Bilder und Dateien aus anderen Apps werden zur Notiz, auch offline |
-| Widgets | Listen-Widget (zuletzt, angepinnt, Label, Binder) mit Abhaken und Schnellerfassung inkl. Foto; Einzelnotiz-Widget |
+| Widgets | Listen-Widget (zuletzt, angepinnt, Label, Binder) mit Abhaken (pro Widget abschaltbar) und Schnellerfassung inkl. Foto als Seitenleiste oder „+“ in der Kopfzeile; Einzelnotiz-Widget |
 | Gateways | eigene HTTP-Header (z. B. Cloudflare Access) und Client-Zertifikate (mTLS) |
 | Smart Capture¹ | Diktat (Spracherkennung auf dem Gerät), Planung per Gemini Nano, lokalem Gemma-Modell oder Regeln (Deutsch und Englisch) |
 | Sonstiges | Downloads in „Downloads“, Teilen von Dateien und Notizen („Senden“), Sprache der nativen Teile folgt dem Frontend, Navigationsleiste in Notizfarbe, Schriftgröße folgt der Android-Einstellung |

@@ -1,6 +1,8 @@
 package de.techkev.kept.widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListWidgetConfigTest {
@@ -34,4 +36,20 @@ class ListWidgetConfigTest {
 
     @Test fun filterModeWithoutSelectionIsEmpty() =
         assertEquals(emptyList<Long>(), ids(ListWidgetConfig(ListWidgetConfig.Mode.LABEL)))
+
+    // SOF-140: Abhaken abschaltbar, „+“ in der Kopfzeile statt Seitenleiste.
+
+    @Test fun tickingIsOnByDefault() =
+        assertEquals(ListWidgetConfig.ItemTap.TOGGLE, ListWidgetConfig().itemTap(canToggle = true))
+
+    @Test fun tickingOffOpensNote() =
+        assertEquals(ListWidgetConfig.ItemTap.OPEN, ListWidgetConfig(checkItems = false).itemTap(canToggle = true))
+
+    @Test fun unsyncedNoteAlwaysOpens() =
+        assertEquals(ListWidgetConfig.ItemTap.OPEN, ListWidgetConfig().itemTap(canToggle = false))
+
+    @Test fun headerPlusOnlyWithoutSidebar() {
+        assertFalse(ListWidgetConfig().showHeaderCreate)
+        assertTrue(ListWidgetConfig(showCreateButtons = false).showHeaderCreate)
+    }
 }

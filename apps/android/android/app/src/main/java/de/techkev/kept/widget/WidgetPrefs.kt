@@ -8,9 +8,21 @@ data class ListWidgetConfig(
     /** Label- oder Binder-Namen bei den Modi LABEL und BINDER. */
     val filters: Set<String> = emptySet(),
     val pinnedFirst: Boolean = false,
-    val showCreateButtons: Boolean = true
+    /** Seitenleiste mit Schnellerfassung rechts; ausgeblendet ersetzt sie ein „+“ in der Kopfzeile (SOF-140). */
+    val showCreateButtons: Boolean = true,
+    /** Tipp auf einen Checklisten-Eintrag hakt ihn ab; aus = Tipp öffnet die Notiz (SOF-140). */
+    val checkItems: Boolean = true
 ) {
     enum class Mode { RECENT, PINNED, LABEL, BINDER }
+
+    /** Was ein Tipp auf einen Checklisten-Eintrag im Widget auslöst. */
+    enum class ItemTap { TOGGLE, OPEN }
+
+    /** Das „+“ in der Kopfzeile erscheint nur, wenn die Seitenleiste ausgeblendet ist. */
+    val showHeaderCreate: Boolean get() = !showCreateButtons
+
+    /** [canToggle] = die Notiz ist synchronisiert und ein Arbeitsbereich aktiv. */
+    fun itemTap(canToggle: Boolean): ItemTap = if (checkItems && canToggle) ItemTap.TOGGLE else ItemTap.OPEN
 
     /** Auswahl der angezeigten Notizen, neueste zuerst. */
     fun select(notes: List<WidgetNote>, maxRows: Int = 50): List<WidgetNote> {
@@ -42,9 +54,13 @@ object WidgetPrefs {
                 .getOrDefault(ListWidgetConfig.Mode.RECENT),
             filters = prefs.getStringSet("list_${widgetId}_filters", emptySet()) ?: emptySet(),
             pinnedFirst = prefs.getBoolean("list_${widgetId}_pinned_first", false),
-            showCreateButtons = prefs.getBoolean("list_${widgetId}_create", true)
+            showCreateButtons = prefs.getBoolean("list_${widgetId}_create", true),
+            checkItems = prefs.getBoolean("list_${widgetId}_check_items", true)
         )
     }
+
+    /** true, wenn das Listen-Widget schon einmal eingerichtet wurde. */
+    fun hasListConfig(context: Context, widgetId: Int): Boolean = prefs(context).contains("list_${widgetId}_mode")
 
     fun saveListConfig(context: Context, widgetId: Int, config: ListWidgetConfig) {
         prefs(context).edit()
@@ -52,6 +68,7 @@ object WidgetPrefs {
             .putStringSet("list_${widgetId}_filters", config.filters)
             .putBoolean("list_${widgetId}_pinned_first", config.pinnedFirst)
             .putBoolean("list_${widgetId}_create", config.showCreateButtons)
+            .putBoolean("list_${widgetId}_check_items", config.checkItems)
             .apply()
     }
 

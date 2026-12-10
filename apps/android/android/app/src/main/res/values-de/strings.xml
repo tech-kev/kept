@@ -97,7 +97,11 @@
     <string name="widget_config_content">Notizen</string>
     <string name="widget_config_no_choices">Noch keine Labels oder Binder. Öffne zuerst Kept, damit das Widget deine Notizen kennt.</string>
     <string name="widget_config_pinned_first">Angepinnte Notizen zuerst</string>
-    <string name="widget_config_create_buttons">Schaltflächen für neue Notizen zeigen</string>
+    <string name="widget_config_create_buttons">Seitenleiste für neue Notizen zeigen</string>
+    <string name="widget_config_create_buttons_hint">Ohne Seitenleiste legt ein + in der Kopfzeile eine neue Notiz an.</string>
+    <string name="widget_config_check_items">Einträge im Widget abhaken</string>
+    <string name="widget_config_check_items_on">Ein Tipp auf einen Checklisten-Eintrag hakt ihn ab.</string>
+    <string name="widget_config_check_items_off">Ein Tipp auf einen Checklisten-Eintrag öffnet die Notiz, statt ihn abzuhaken.</string>
     <string name="widget_config_add">Widget hinzufügen</string>
     <string name="widget_config_save">Speichern</string>
     <string name="widget_single_config_title">Notiz auswählen</string>
