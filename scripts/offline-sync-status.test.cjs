@@ -134,6 +134,11 @@ function harness(t, platform = 'web', initiallyOnline = true) {
       };
       if (name === 'rxjs') return rx;
       if (name.endsWith('/environment')) return { environment: { apiUrl: '/api' } };
+      // Fork tech-kev (SOF-136): uploads go through the fork's idle-timeout helper.
+      if (name.endsWith('/upload-request')) return {
+        UPLOAD_COPY_MAX_BYTES: 256 * 1024 * 1024,
+        postWithIdleTimeout: (client, url, body, headers) => new Promise((resolve, reject) => client.post(url, body, { headers }).subscribe({ next: resolve, error: reject }))
+      };
       throw new Error(`Unexpected runtime import: ${name}`);
     }
   };
@@ -205,6 +210,8 @@ test('older cached account preferences settle after normalization instead of con
     if (name === '@angular/common/http' || name === '@capacitor/core' || name.endsWith('/note-html')) return {};
     if (name === 'rxjs') return rx;
     if (name.endsWith('/environment')) return { environment: { apiUrl: '/api' } };
+    // Fork tech-kev (SOF-136): account-wide UI preferences (SOF-106).
+    if (name.endsWith('/shared/ui-preferences')) return require('../shared/ui-preferences');
     throw new Error(`Unexpected auth dependency: ${name}`);
   } });
   h.auth.applyWorkspacePreferences = exports.AuthService.prototype.applyWorkspacePreferences;

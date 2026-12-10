@@ -33,6 +33,9 @@ function load(file) {
 }
 const { NotesComponent } = load('src/app/components/notes/notes.component.ts');
 const grid = Object.create(NotesComponent.prototype);
+// Fork tech-kev (SOF-136): htmlPlainText keeps its own per-text cache, a field
+// Object.create skips.
+grid.plainTextCache = new Map();
 const row = (id, data) => ({ id, data, done: false, indentLevel: 0 });
 
 test('rows are measured once, not on every pass', () => {
