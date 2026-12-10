@@ -91,7 +91,9 @@ export class LoginComponent implements OnInit, OnDestroy {
         pending_approval: 'Your account was created. An administrator must approve it before you can sign in.',
         account_unavailable: 'Your account is awaiting approval or has been disabled. Please contact your administrator.'
       };
-      this.error = messages[oidcError] || 'Single sign-on could not be completed. Please try again.';
+      // Fork tech-kev (SOF-139): name the server's reason (e.g. expired,
+      // provider_error, token_exchange_failed) so a failure can be traced in its log.
+      this.error = messages[oidcError] || `${uiText('Single sign-on could not be completed. Please try again.')} (${oidcError})`;
       return;
     }
     if (!oidcCode || this.handledOidcCodes.has(oidcCode)) return;
@@ -102,7 +104,9 @@ export class LoginComponent implements OnInit, OnDestroy {
       await this.auth.exchangeOidcCode(oidcCode);
       this.finishLogin();
     } catch (e: any) {
-      this.error = e?.error?.error || 'Single sign-on could not be completed.';
+      // Fork tech-kev (SOF-139): without a server message, say whether the server answered at all.
+      this.error = e?.error?.error || `${uiText('Single sign-on could not be completed.')} (${e?.status === 0 ? 'no connection' : e?.status ? `HTTP ${e.status}` : e?.name || 'error'})`;
+      console.warn('SSO code exchange failed', e?.status, e?.error?.error || e?.message);
     } finally {
       this.isSigningIn = false;
     }
