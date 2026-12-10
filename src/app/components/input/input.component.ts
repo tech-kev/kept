@@ -433,9 +433,30 @@ export class InputComponent implements OnInit {
     }
 
     // Otherwise, save and close
+    this.holdComposerHeightUntilPointerUp()
     const saved = await this.saveNote()
     if (saved === false) return
     this.closeNote()
+  }
+
+  // Fork tech-kev (SOF-138): closing on mousedown collapses the composer before
+  // the button is released, so the grid below jumps up and the click lands on
+  // another note or on nothing (upstream #239). Keep the composer's height until
+  // the click has been delivered, then let the grid move up.
+  private holdComposerHeightUntilPointerUp() {
+    const el = this.main.nativeElement as HTMLElement
+    el.style.minHeight = `${el.getBoundingClientRect().height}px`
+    const release = () => {
+      document.removeEventListener('mouseup', afterClick, true)
+      document.removeEventListener('dragend', afterClick, true)
+      clearTimeout(fallback)
+      el.style.minHeight = ''
+    }
+    // The click event follows mouseup in the same task, so release after it.
+    const afterClick = () => setTimeout(release)
+    document.addEventListener('mouseup', afterClick, true)
+    document.addEventListener('dragend', afterClick, true)
+    const fallback = setTimeout(release, 10_000)
   }
 
   closeNote() {
