@@ -258,7 +258,8 @@ class KeptGeofencePlugin : Plugin() {
     /** Wird u. a. von der Notification-Nachbildung in kept-android-bootstrap.js genutzt. */
     @PluginMethod
     fun postNotification(call: PluginCall) = respond(call, TAG) {
-        val title = call.getString("title")?.takeIf { it.isNotBlank() } ?: context.keptString(R.string.reminder_default_title)
+        // Fork tech-kev: kein Ersatztitel, KeptNotifications zeigt dann nur den Text.
+        val title = call.getString("title")?.takeIf { it.isNotBlank() }.orEmpty()
         val key = call.getString("reminderId")?.takeIf { it.isNotBlank() }?.let { "web|reminder|$it" }
             ?: call.getString("tag")?.takeIf { it.isNotBlank() }?.let { "web|tag|$it" }
             ?: "web|${System.currentTimeMillis()}"

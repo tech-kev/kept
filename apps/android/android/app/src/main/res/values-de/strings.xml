@@ -43,7 +43,9 @@
     <string name="file_import_cancelled">Es wurde keine Datei gewählt.</string>
     <string name="file_transfer_failed">Kept konnte die Dateiübertragung nicht abschließen: %1$s</string>
     <!-- Erinnerungen -->
-    <string name="reminder_default_title">Kept-Erinnerung</string>
+    <string name="reminder_default_title">Erinnerung</string>
+    <string name="notification_action_done">Als erledigt markieren</string>
+    <string name="notification_action_remind_again">Erneut erinnern</string>
     <string name="channel_reminders">Erinnerungen</string>
     <string name="channel_reminders_description">Zeitbasierte Erinnerungen zu deinen Notizen</string>
     <string name="channel_location_reminders">Ortserinnerungen</string>

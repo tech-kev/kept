@@ -6085,6 +6085,25 @@ export class InputComponent implements OnInit {
     return true
   }
 
+  /**
+   * „Erneut erinnern“ aus der Android-Benachrichtigung. Ist der Termin schon vorbei,
+   * startet der Dialog bei „Später erinnern“ statt beim alten Datum. Speichern
+   * verschiebt dann die vorhandene Erinnerung (setReminder).
+   */
+  openReminderAgain() {
+    if (!this.isEditing || this.keepReminderOpen) return
+    const displayed = this.getDisplayedReminder() as { dueAtUtc?: string | null; repeatRule?: string | ReminderRepeatRule | null } | null
+    if (displayed && !displayed.dueAtUtc) return
+    const upcoming = !!displayed?.dueAtUtc && Date.parse(displayed.dueAtUtc) > Date.now()
+    this.closeReminderPicker()
+    this.keepSheet = null
+    this.keepReminderAnchor = null
+    this.keepReminderMode = 'sheet'
+    this.keepReminderExisting = upcoming ? { dueAtUtc: displayed!.dueAtUtc!, repeatRule: displayed!.repeatRule ?? null } : null
+    this.keepReminderOpen = true
+    this.cd.detectChanges()
+  }
+
   closeKeepReminder() {
     this.keepReminderOpen = false
     this.keepReminderExisting = null

@@ -10,8 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import de.techkev.kept.R
-import de.techkev.kept.i18n.keptString
+import androidx.work.workDataOf
 import de.techkev.kept.notifications.DebugLog
 import de.techkev.kept.notifications.KeptNotifications
 import de.techkev.kept.server.ServerHttp
@@ -51,6 +50,7 @@ object ServerReminderSync {
 
     private const val PERIODIC_WORK = "kept-server-reminders"
     private const val ONE_TIME_WORK = "kept-server-reminders-now"
+    private const val DONE_WORK = "kept-server-reminder-done-"
 
     /** Verpasste Termine dieser Länge werden beim nächsten Abgleich noch gemeldet. */
     const val CATCH_UP_MS = 30 * 60_000L
@@ -105,6 +105,28 @@ object ServerReminderSync {
         work.cancelUniqueWork(PERIODIC_WORK)
         work.cancelUniqueWork(ONE_TIME_WORK)
         LegacyReminders.replace(context, GENERATION, emptyList())
+    }
+
+    /** „Als erledigt markieren“ für einen Termin aus dem Server-Abgleich, sobald Netz da ist. */
+    fun markDone(context: Context, syncId: String) {
+        if (session(context) == null) return
+        val request = OneTimeWorkRequestBuilder<ServerReminderDoneWorker>()
+            .setConstraints(network)
+            .setInputData(workDataOf(ServerReminderDoneWorker.SYNC_ID to syncId))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(DONE_WORK + syncId, ExistingWorkPolicy.KEEP, request)
+    }
+
+    /** Server-ID einer Erinnerung aus GET /api/reminders, wenn sie noch abzuhaken ist (nicht wiederkehrend). */
+    fun doneTarget(reminders: JSONArray, syncId: String): Long? {
+        for (index in 0 until reminders.length()) {
+            val json = reminders.optJSONObject(index) ?: continue
+            val id = json.optLong("id", -1).takeIf { it > 0 } ?: continue
+            if ((text(json, "syncId") ?: id.toString()) != syncId) continue
+            if (text(json, "repeatRule") != null || json.optString("status") == "dismissed") return null
+            return id
+        }
+        return null
     }
 
     data class Plan(val schedules: List<ReminderSchedule>, val catchUp: List<ReminderSchedule>)
@@ -170,7 +192,8 @@ object ServerReminderSync {
 
     /** Ergebnis von GET /api/reminders übernehmen. */
     fun apply(context: Context, reminders: JSONArray, nowMs: Long = System.currentTimeMillis()) {
-        val plan = plan(reminders, ReminderStore.all(context), nowMs, context.keptString(R.string.reminder_default_title))
+        // Fork tech-kev: kein Ersatztitel, die Benachrichtigung zeigt dann nur den Text.
+        val plan = plan(reminders, ReminderStore.all(context), nowMs, "")
         LegacyReminders.replace(context, GENERATION, plan.schedules, nowMs)
         for (missed in plan.catchUp) {
             if (!claimDelivery(context, missed.syncId, missed.dueMs!!)) continue
@@ -223,5 +246,35 @@ class ServerReminderWorker(context: Context, params: WorkerParameters) : Corouti
                 Result.success()
             }
         }
+    }
+}
+
+/** Hakt eine Erinnerung aus dem Server-Abgleich auf dem Server ab (Aktion „Als erledigt markieren“). */
+class ServerReminderDoneWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val context = applicationContext
+        val syncId = inputData.getString(SYNC_ID) ?: return@withContext Result.success()
+        val session = ServerReminderSync.session(context) ?: return@withContext Result.success()
+        val auth = mapOf("Authorization" to "Bearer ${session.token}")
+        try {
+            val list = ServerHttp.request(context, "${session.url}/api/reminders", headers = auth)
+            if (list.code == 401 || list.code == 403) return@withContext Result.success()
+            if (!list.ok) return@withContext Result.retry()
+            val reminders = runCatching { JSONArray(list.body) }.getOrNull() ?: return@withContext Result.success()
+            val id = ServerReminderSync.doneTarget(reminders, syncId) ?: return@withContext Result.success()
+            val response = ServerHttp.request(
+                context, "${session.url}/api/reminders/$id", method = "PATCH",
+                jsonBody = JSONObject().put("status", "dismissed").toString(), headers = auth
+            )
+            DebugLog.add(context, "server reminder marked done: $id (${response.code})")
+            if (response.code >= 500) Result.retry() else Result.success()
+        } catch (error: IOException) {
+            DebugLog.add(context, "server reminder done: ${error.message}")
+            Result.retry()
+        }
+    }
+
+    companion object {
+        const val SYNC_ID = "syncId"
     }
 }

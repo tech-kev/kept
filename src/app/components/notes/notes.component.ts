@@ -45,7 +45,7 @@ type CapacitorAppPlugin = {
   ) => Promise<PluginListenerHandle>;
 };
 type KeptWidgetIntentsPlugin = {
-  getPendingOpenNoteId: () => Promise<{ noteId: number | null; workspaceId?: string; generation?: string }>;
+  getPendingOpenNoteId: () => Promise<{ noteId: number | null; reminder?: boolean; workspaceId?: string; generation?: string }>;
   acknowledgeOpenNoteId: () => Promise<void>;
   getPendingCreateType: () => Promise<{ type: WidgetCreateType | null; workspaceId?: string; generation?: string }>;
   acknowledgeCreateType: () => Promise<void>;
@@ -3468,7 +3468,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
       this.widgetAppUrlOpenHandle = await CapacitorApp.addListener('appUrlOpen', event => {
         this.zone.run(async () => {
           const noteId = await this.noteIdFromWidgetUrl(event?.url || '');
-          if (noteId) await this.openWidgetNote(noteId,false).catch(console.error);
+          if (noteId) await this.openWidgetNote(noteId,false,this.wantsReminderDialog(event?.url || '')).catch(console.error);
         })
       })
       this.widgetAppStateHandle = await CapacitorApp.addListener('appStateChange', event => {
@@ -3506,7 +3506,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
       if (!await this.matchesNativeWorkspace(result)) return
       const noteId = Number(result?.noteId || 0)
       if (!Number.isFinite(noteId) || noteId <= 0) return
-      await this.openWidgetNote(noteId, true)
+      await this.openWidgetNote(noteId, true, result?.reminder === true)
     } catch (error) {
       console.warn('Could not process pending Kept widget action', error)
     } finally {
@@ -3553,17 +3553,26 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     await KeptWidgetIntents.acknowledgeCreateType()
   }
 
-  private async openWidgetNote(noteId: number, acknowledge: boolean) {
+  // Fork tech-kev: openReminder = „Erneut erinnern“ aus der Android-Benachrichtigung,
+  // nach dem Öffnen der Notiz folgt der Erinnerungsdialog des Editors.
+  private async openWidgetNote(noteId: number, acknowledge: boolean, openReminder = false) {
     if (!Number.isFinite(noteId) || noteId <= 0) return
     await this.waitForAuth()
     if (this.modalContainer?.nativeElement?.style.display === 'block') {
+      // Link (appUrlOpen) und gemerkter Wunsch kommen oft beide an: dieselbe Notiz nicht neu öffnen.
+      if (this.Shared.note.id === noteId && this.noteEditor) {
+        if (openReminder) setTimeout(() => this.noteEditor?.openReminderAgain())
+        if (acknowledge) await KeptWidgetIntents.acknowledgeOpenNoteId().catch(console.warn)
+        return
+      }
       this.Shared.saveNote.next(true)
-      setTimeout(() => this.openWidgetNote(noteId, acknowledge).catch(console.error), shouldUseFullscreenNoteEditor() ? 220 : 460)
+      setTimeout(() => this.openWidgetNote(noteId, acknowledge, openReminder).catch(console.error), shouldUseFullscreenNoteEditor() ? 220 : 460)
       return
     }
     this.Shared.clearNoteSelection()
     const note = await this.notesService.get(noteId, { merge: false })
-    await this.openModal(null, note)
+    const opened = await this.openModal(null, note)
+    if (opened && openReminder) setTimeout(() => this.noteEditor?.openReminderAgain())
     if (acknowledge) {
       try {
         await KeptWidgetIntents.acknowledgeOpenNoteId()
@@ -3582,6 +3591,10 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     if (!reference.workspaceId && !reference.generation) return !this.auth.isLocal && !this.nativeWorkspace.capabilities$.value?.durableActions;
     const workspace = await this.offlineSync.workspace();
     return reference.workspaceId === workspace.id && reference.generation === workspace.generation;
+  }
+
+  private wantsReminderDialog(url: string) {
+    try { return new URL(url).searchParams.get('reminder') === '1' } catch { return false }
   }
 
   private async noteIdFromWidgetUrl(url: string) {

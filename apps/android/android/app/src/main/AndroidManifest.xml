@@ -189,6 +189,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.ReminderDoneReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".location.GeofenceReceiver"
             android:exported="false" />
 

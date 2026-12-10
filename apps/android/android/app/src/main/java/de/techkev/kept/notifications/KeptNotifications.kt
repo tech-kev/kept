@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import de.techkev.kept.MainActivity
 import de.techkev.kept.R
 import de.techkev.kept.i18n.keptString
+import de.techkev.kept.reminders.WorkspaceReminders
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,6 +30,9 @@ object KeptNotifications {
     const val CHANNEL_LOCATION = "kept_location_reminders"
     const val CHANNEL_MONITORING = "kept_location_monitoring"
     const val EXTRA_NOTIFICATION_KEY = "de.techkev.kept.NOTIFICATION_KEY"
+    const val EXTRA_REPEATING = "de.techkev.kept.REPEATING"
+    /** Die Benachrichtigung beim Öffnen der App entfernen (Aktion „Erneut erinnern“). */
+    const val EXTRA_CANCEL_ON_OPEN = "de.techkev.kept.CANCEL_ON_OPEN"
 
     private const val PREFS = "kept_shown_notifications"
     private const val KEY_RECORDS = "records"
@@ -43,18 +47,22 @@ object KeptNotifications {
         val title: String,
         val body: String?,
         val deepLink: String?,
-        val postedAtMs: Long
+        val postedAtMs: Long,
+        /** Wiederkehrende Erinnerung: „Erledigt“ schließt nur diesen Termin ab. */
+        val repeating: Boolean = false
     ) {
         fun toJson(): JSONObject = JSONObject()
             .put("key", key).put("tag", tag).put("id", id).put("channel", channel)
             .put("title", title).put("body", body ?: JSONObject.NULL)
             .put("deepLink", deepLink ?: JSONObject.NULL).put("postedAtMs", postedAtMs)
+            .put("repeating", repeating)
 
         companion object {
             fun fromJson(json: JSONObject) = Shown(
                 json.getString("key"), json.getString("tag"), json.getInt("id"), json.getString("channel"),
                 json.getString("title"), json.optString("body").takeIf { !json.isNull("body") },
-                json.optString("deepLink").takeIf { !json.isNull("deepLink") }, json.getLong("postedAtMs")
+                json.optString("deepLink").takeIf { !json.isNull("deepLink") }, json.getLong("postedAtMs"),
+                json.optBoolean("repeating", false)
             )
         }
     }
@@ -86,6 +94,10 @@ object KeptNotifications {
     /**
      * Zeigt eine Erinnerung. Gleicher [tag] ersetzt eine vorherige Benachrichtigung.
      * Liefert false, wenn Android das Anzeigen nicht erlaubt.
+     *
+     * Fork tech-kev: Nur Titel und Text der Erinnerung, ohne „Kept-Erinnerung“ als
+     * Ersatztitel. Fehlt der Titel, steht nur der Text da. Erinnerungen zu Notizen
+     * bekommen die Aktionen „Als erledigt markieren“ und „Erneut erinnern“.
      */
     fun post(
         context: Context,
@@ -95,19 +107,24 @@ object KeptNotifications {
         deepLink: String?,
         channel: String = CHANNEL_REMINDERS,
         restored: Boolean = false,
-        postedAtMs: Long = System.currentTimeMillis()
+        postedAtMs: Long = System.currentTimeMillis(),
+        repeating: Boolean = false
     ): Boolean {
         ensureChannels(context)
-        val record = Shown(tag, tag, tag.hashCode(), channel, title, body, deepLink, postedAtMs)
+        val record = Shown(tag, tag, tag.hashCode(), channel, title, body, deepLink, postedAtMs, repeating)
         if (!hasPermission(context) || !areEnabled(context)) {
             DebugLog.add(context, "notification blocked: $tag")
             return false
         }
+        val heading = title.trim().ifEmpty { null }
+        val text = body?.trim()?.ifEmpty { null }
+        // Leere Notiz (z. B. nur ein Bild): ohne Titel und Text bliebe die Benachrichtigung leer.
+        val shownTitle = heading ?: if (text == null) context.keptString(R.string.reminder_default_title) else null
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_kept)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body ?: title))
+            .setContentTitle(shownTitle)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text).setBigContentTitle(shownTitle))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
@@ -116,6 +133,12 @@ object KeptNotifications {
             .setColor(0xFFFBBC04.toInt())
             .setContentIntent(tapIntent(context, record))
             .setDeleteIntent(dismissIntent(context, record))
+        if (record.tag.startsWith(WorkspaceReminders.TAG_PREFIX)) {
+            builder.addAction(0, context.keptString(R.string.notification_action_done), doneIntent(context, record))
+            remindAgainIntent(context, record)?.let {
+                builder.addAction(0, context.keptString(R.string.notification_action_remind_again), it)
+            }
+        }
         if (restored) builder.setOnlyAlertOnce(true).setSilent(true)
         try {
             NotificationManagerCompat.from(context).notify(record.tag, record.id, builder.build())
@@ -147,12 +170,17 @@ object KeptNotifications {
     fun restoreAfterReboot(context: Context, nowMs: Long = System.currentTimeMillis()) {
         val (keep, drop) = records(context).partition { nowMs - it.postedAtMs <= RESTORE_WINDOW_MS }
         forget(context, drop.map { it.key }.toSet())
-        keep.forEach { post(context, it.tag, it.title, it.body, it.deepLink, it.channel, restored = true, postedAtMs = it.postedAtMs) }
+        keep.forEach {
+            post(context, it.tag, it.title, it.body, it.deepLink, it.channel, restored = true, postedAtMs = it.postedAtMs, repeating = it.repeating)
+        }
     }
 
     /** Antippen öffnet die App; die Benachrichtigung muss dann nicht wiederhergestellt werden. */
     fun forgetTapped(context: Context, intent: Intent?) {
-        intent?.getStringExtra(EXTRA_NOTIFICATION_KEY)?.let { forget(context, setOf(it)) }
+        val key = intent?.getStringExtra(EXTRA_NOTIFICATION_KEY) ?: return
+        // Aktionsknöpfe schließen die Benachrichtigung nicht von selbst (anders als setAutoCancel).
+        if (intent.getBooleanExtra(EXTRA_CANCEL_ON_OPEN, false)) cancel(context, key)
+        else forget(context, setOf(key))
     }
 
     private fun tapIntent(context: Context, record: Shown): PendingIntent {
@@ -164,6 +192,30 @@ object KeptNotifications {
         }
         return PendingIntent.getActivity(
             context, record.id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    /** „Erneut erinnern“: Notiz öffnen, das Frontend zeigt dazu den Erinnerungsdialog (Parameter reminder=1). */
+    private fun remindAgainIntent(context: Context, record: Shown): PendingIntent? {
+        val link = record.deepLink?.takeIf { it.startsWith("kept://note/") } ?: return null
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse(link).buildUpon().appendQueryParameter("reminder", "1").build()
+            putExtra(EXTRA_NOTIFICATION_KEY, record.key)
+            putExtra(EXTRA_CANCEL_ON_OPEN, true)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        return PendingIntent.getActivity(
+            context, record.id + 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun doneIntent(context: Context, record: Shown): PendingIntent {
+        val intent = Intent(context, ReminderDoneReceiver::class.java)
+            .putExtra(EXTRA_NOTIFICATION_KEY, record.key)
+            .putExtra(EXTRA_REPEATING, record.repeating)
+        return PendingIntent.getBroadcast(
+            context, record.id + 2, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
 
@@ -210,6 +262,15 @@ class NotificationDismissedReceiver : BroadcastReceiver() {
         intent.getStringExtra(KeptNotifications.EXTRA_NOTIFICATION_KEY)?.let {
             KeptNotifications.forget(context, setOf(it))
         }
+    }
+}
+
+/** Aktion „Als erledigt markieren“: Benachrichtigung schließen, Erinnerung abhaken. */
+class ReminderDoneReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val tag = intent.getStringExtra(KeptNotifications.EXTRA_NOTIFICATION_KEY) ?: return
+        KeptNotifications.cancel(context, tag)
+        WorkspaceReminders.markDone(context, tag, intent.getBooleanExtra(KeptNotifications.EXTRA_REPEATING, false))
     }
 }
 

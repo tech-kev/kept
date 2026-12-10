@@ -15,7 +15,8 @@ class KeptWidgetIntentsPlugin : Plugin() {
     @PluginMethod
     fun getPendingOpenNoteId(call: PluginCall) {
         val pending = WidgetIntents.pendingOpen(context)
-        call.resolve(withTarget(JSObject().put("noteId", pending?.noteId ?: JSONObject.NULL), pending?.target))
+        val result = JSObject().put("noteId", pending?.noteId ?: JSONObject.NULL).put("reminder", pending?.reminder == true)
+        call.resolve(withTarget(result, pending?.target))
     }
 
     @PluginMethod

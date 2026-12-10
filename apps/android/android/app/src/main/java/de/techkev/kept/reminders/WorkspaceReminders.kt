@@ -1,14 +1,13 @@
 package de.techkev.kept.reminders
 
 import android.content.Context
-import de.techkev.kept.R
-import de.techkev.kept.i18n.keptString
 import de.techkev.kept.location.LocationReminders
 import de.techkev.kept.notifications.DebugLog
 import de.techkev.kept.notifications.KeptNotifications
 import de.techkev.kept.workspace.WorkspaceEvents
 import de.techkev.kept.workspace.WorkspaceStore
 import org.json.JSONArray
+import org.json.JSONObject
 import java.security.MessageDigest
 
 /**
@@ -28,9 +27,9 @@ object WorkspaceReminders {
         reminders: JSONArray,
         nowMs: Long = System.currentTimeMillis()
     ): SyncResult {
-        val defaultTitle = context.keptString(R.string.reminder_default_title)
+        // Fork tech-kev: kein Ersatztitel, die Benachrichtigung zeigt dann nur den Text.
         val parsed = (0 until reminders.length()).mapNotNull { index ->
-            reminders.optJSONObject(index)?.let { ReminderPlanner.parse(it, workspaceId, generation, defaultTitle) }
+            reminders.optJSONObject(index)?.let { ReminderPlanner.parse(it, workspaceId, generation, "") }
         }
         val plan = ReminderStore.transaction(context) { schedules ->
             val existing = schedules.values.filter { it.workspaceId == workspaceId && it.generation == generation }
@@ -108,7 +107,10 @@ object WorkspaceReminders {
             // Termin nicht schon gemeldet hat.
             if (schedule.generation == ServerReminderSync.GENERATION &&
                 !ServerReminderSync.claimDelivery(context, schedule.syncId, occurrence.dueMs)) return
-            KeptNotifications.post(context, notificationTag(schedule.key), schedule.title, schedule.body, schedule.deepLink, channel)
+            KeptNotifications.post(
+                context, notificationTag(schedule.key), schedule.title, schedule.body, schedule.deepLink, channel,
+                repeating = schedule.repeatRuleJson != null
+            )
             return
         }
         val actionId = "occurrence-" + sha256("${schedule.key}|${occurrence.occurrenceId}").take(32)
@@ -121,7 +123,10 @@ object WorkspaceReminders {
             actionId = actionId
         )
         if (occurrence.alert && ServerReminderSync.claimDelivery(context, schedule.syncId, occurrence.dueMs)) {
-            KeptNotifications.post(context, notificationTag(schedule.key), schedule.title, schedule.body, schedule.deepLink, channel)
+            KeptNotifications.post(
+                context, notificationTag(schedule.key), schedule.title, schedule.body, schedule.deepLink, channel,
+                repeating = schedule.repeatRuleJson != null
+            )
         }
         DebugLog.add(context, "reminder fired: ${occurrence.occurrenceId} alert=${occurrence.alert}")
         WorkspaceEvents.actionsQueued(context)
@@ -161,9 +166,39 @@ object WorkspaceReminders {
         LocationReminders.sync(context)
     }
 
-    fun notificationTag(key: String) = "reminder|$key"
+    /**
+     * Aktion „Als erledigt markieren“ einer Benachrichtigung (Tag aus [notificationTag]).
+     * Einmalige Erinnerungen bekommen den Status „dismissed“ wie beim Schließen im
+     * Frontend (ReminderService.dismissFiredReminder). Bei wiederkehrenden endet
+     * damit nur dieser Termin, die Serie läuft weiter.
+     */
+    fun markDone(context: Context, tag: String, repeating: Boolean) {
+        val key = tag.removePrefix(TAG_PREFIX).takeIf { it != tag } ?: return
+        val parts = key.split('|', limit = 3).takeIf { it.size == 3 && it.none(String::isBlank) } ?: return
+        val (workspaceId, generation, syncId) = parts
+        if (repeating || ReminderStore.get(context, key)?.repeatRuleJson != null) return
+        if (workspaceId == LegacyReminders.WORKSPACE) {
+            // Der Server-Abgleich kennt die Wiederholung nicht, der Worker fragt sie beim Server ab.
+            if (generation == ServerReminderSync.GENERATION) ServerReminderSync.markDone(context, syncId)
+            return
+        }
+        // Wie Widget-Häkchen: als Aktion für das Frontend, das sie beim nächsten Start übernimmt.
+        WorkspaceStore.get(context).enqueue(
+            workspaceId = workspaceId,
+            generation = generation,
+            kind = "reminder.upsert",
+            targetSyncId = syncId,
+            payload = JSONObject().put("status", "dismissed")
+        )
+        DebugLog.add(context, "reminder marked done: $syncId")
+        WorkspaceEvents.actionsQueued(context)
+    }
 
-    private fun notificationPrefix(workspaceId: String, generation: String) = "reminder|$workspaceId|$generation|"
+    const val TAG_PREFIX = "reminder|"
+
+    fun notificationTag(key: String) = "$TAG_PREFIX$key"
+
+    private fun notificationPrefix(workspaceId: String, generation: String) = "$TAG_PREFIX$workspaceId|$generation|"
 
     private fun sha256(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }

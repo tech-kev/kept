@@ -16,7 +16,8 @@ object WidgetIntents {
     const val TYPE_DRAWING = "drawing"
 
     data class Target(val workspaceId: String?, val generation: String?)
-    data class PendingOpen(val noteId: Long, val target: Target)
+    /** [reminder] = Erinnerungsdialog zur Notiz öffnen (Aktion „Erneut erinnern“). */
+    data class PendingOpen(val noteId: Long, val target: Target, val reminder: Boolean = false)
     data class PendingCreate(val type: String, val target: Target)
 
     private const val PREFS = "kept_widget_intents"
@@ -56,6 +57,7 @@ object WidgetIntents {
         val noteId = data.lastPathSegment?.toLongOrNull()?.takeIf { it > 0 } ?: return
         prefs(context).edit()
             .putLong("open_note", noteId)
+            .putBoolean("open_reminder", data.getQueryParameter("reminder") == "1")
             .putString("open_workspace", target.workspaceId)
             .putString("open_generation", target.generation)
             .apply()
@@ -64,11 +66,14 @@ object WidgetIntents {
     fun pendingOpen(context: Context): PendingOpen? {
         val prefs = prefs(context)
         val noteId = prefs.getLong("open_note", 0).takeIf { it > 0 } ?: return null
-        return PendingOpen(noteId, Target(prefs.getString("open_workspace", null), prefs.getString("open_generation", null)))
+        return PendingOpen(
+            noteId, Target(prefs.getString("open_workspace", null), prefs.getString("open_generation", null)),
+            prefs.getBoolean("open_reminder", false)
+        )
     }
 
     fun acknowledgeOpen(context: Context) =
-        prefs(context).edit().remove("open_note").remove("open_workspace").remove("open_generation").apply()
+        prefs(context).edit().remove("open_note").remove("open_workspace").remove("open_generation").remove("open_reminder").apply()
 
     fun pendingCreate(context: Context): PendingCreate? {
         val prefs = prefs(context)
