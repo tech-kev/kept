@@ -102,7 +102,11 @@
     <string name="widget_config_content">Notes</string>
     <string name="widget_config_no_choices">No labels or binders yet. Open Kept first so the widget knows your notes.</string>
     <string name="widget_config_pinned_first">Pinned notes first</string>
-    <string name="widget_config_create_buttons">Show buttons for new notes</string>
+    <string name="widget_config_create_buttons">Show sidebar for new notes</string>
+    <string name="widget_config_create_buttons_hint">Without the sidebar, a + button in the header creates a new note.</string>
+    <string name="widget_config_check_items">Tick items in the widget</string>
+    <string name="widget_config_check_items_on">Tapping a checklist item ticks it off.</string>
+    <string name="widget_config_check_items_off">Tapping a checklist item opens the note instead of ticking it off.</string>
     <string name="widget_config_add">Add widget</string>
     <string name="widget_config_save">Save</string>
     <string name="widget_single_config_title">Choose a note</string>
