@@ -116,6 +116,21 @@ class MainActivity : BridgeActivity() {
             }
         })
         WorkspaceEvents.register(frontendWaker)
+        cleanUpEditorCameraPhotos()
+    }
+
+    /**
+     * „Foto aufnehmen“ im Editor (SOF-142): Capacitor legt jedes Kamerafoto als JPEG_…jpg im
+     * app-eigenen Bilderordner ab (auch leer, wenn die Aufnahme abgebrochen wird) und löscht es nie.
+     * Die Notiz hat das Bild dann längst übernommen; ältere Dateien hier wegräumen.
+     */
+    private fun cleanUpEditorCameraPhotos() {
+        val folder = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES) ?: return
+        Thread {
+            val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+            folder.listFiles { file -> file.isFile && file.name.startsWith("JPEG_") && file.lastModified() < cutoff }
+                ?.forEach { it.delete() }
+        }.start()
     }
 
     /**

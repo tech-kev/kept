@@ -18,6 +18,11 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- „Foto aufnehmen“ im Editor (SOF-142): Ohne diesen Eintrag sieht die App ab Android 11
+             keine Kamera-App, und Capacitor fällt auf die Dateiauswahl zurück. -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
     </queries>
     <!-- Ortserinnerungen -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

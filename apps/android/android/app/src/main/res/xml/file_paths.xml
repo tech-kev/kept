@@ -4,4 +4,8 @@
     <cache-path name="shared_files" path="shared-files/" />
     <cache-path name="camera_captures" path="camera-captures/" />
     <files-path name="workspace_files" path="workspace/staged-files/" />
+    <!-- „Foto aufnehmen“ im Editor (SOF-142): Capacitor lässt die Kamera hierhin schreiben
+         (getExternalFilesDir(Pictures), app-privat, nicht in der Galerie). Fehlt die Freigabe,
+         fällt Capacitor auf die Dateiauswahl zurück. Aufgeräumt in MainActivity. -->
+    <external-files-path name="editor_camera_photos" path="Pictures/" />
 </paths>
