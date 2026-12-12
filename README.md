@@ -53,17 +53,28 @@ Keep notes on your device with no account or server. Use the native app offline,
 
 ## Screenshots
 
+<!-- Fork tech-kev: current screenshots of this fork, generated with scripts/readme-screenshots.mjs. -->
+
 ### Web app
 
-<a href="docs/assets/images/kept-web.png"><img src="docs/assets/images/kept-web.png" alt="Kept web app in light and dark theme" width="100%"></a>
+<a href="screenshots/web-light.png"><img src="screenshots/web-light.png" alt="Kept web app in the light theme with pinned notes, labels, a reminder and a drawing" width="100%"></a>
 
-### Mobile
+<p>
+  <a href="screenshots/web-dark.png"><img src="screenshots/web-dark.png" alt="Kept web app in the dark theme" width="49%"></a>
+  <a href="screenshots/web-editor.png"><img src="screenshots/web-editor.png" alt="Checklist note open in the editor" width="49%"></a>
+</p>
 
-<a href="docs/assets/images/kept-mobile.png"><img src="docs/assets/images/kept-mobile.png" alt="Kept on a phone, with the note editor, code blocks and nested checklists" width="100%"></a>
+### Android app (this fork)
 
-### Features
+The fork's own Android app in the Google Keep look (German UI). See [apps/android/README.md](apps/android/README.md).
 
-<a href="docs/assets/images/kept-features.png"><img src="docs/assets/images/kept-features.png" alt="Rich notes, drawings, code blocks, reminders, colours and patterns, sharing" width="100%"></a>
+<p>
+  <a href="screenshots/app-light.png"><img src="screenshots/app-light.png" alt="Android app: note overview, light theme" width="19%"></a>
+  <a href="screenshots/app-dark.png"><img src="screenshots/app-dark.png" alt="Android app: note overview, dark theme" width="19%"></a>
+  <a href="screenshots/app-editor-light.png"><img src="screenshots/app-editor-light.png" alt="Android app: checklist in the full-screen editor" width="19%"></a>
+  <a href="screenshots/app-editor-dark.png"><img src="screenshots/app-editor-dark.png" alt="Android app: editor in the dark theme" width="19%"></a>
+  <a href="screenshots/app-drawer.png"><img src="screenshots/app-drawer.png" alt="Android app: navigation drawer with labels" width="19%"></a>
+</p>
 
 ## More than basic notes
 
@@ -223,12 +234,6 @@ Kept remains free to self-host on any platform that supports Docker. Device-only
 - Apple Watch companion app included with the iOS app from version 1.9.10, with no separate purchase. Browse pinned notes, checklists and binders, read notes, and tick off checklist items. Record a thought on your watch to turn it into a text note through your paired iPhone.
 - Siri can create notes without opening Kept on supported iPhones running iOS 27 or later. For example: **“Hey Siri, create a note in Kept with a reminder to buy the groceries at 7pm tonight.”** You can also say **“Hey Siri, quick note in Kept”** and dictate the note when prompted.
 - Move device-only notes to a Kept server later.
-
-<p align="center">
-  <img src="docs/assets/images/03-reminders.png" width="220" alt="Kept on iOS: set time reminders or get a reminder when you arrive at or leave a place">
-  &nbsp;&nbsp;
-  <img src="docs/assets/images/05-checklists.png" width="220" alt="Kept on iOS: reorder checklist items and tuck completed items away">
-</p>
 
 ## Native Android App
 

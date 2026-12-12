@@ -10,6 +10,18 @@ Plugin-Schnittstellen, die das Frontend von der offiziellen Kept-App erwartet
 (`registerPlugin('Kept…')` in `src/app`). Das Frontend läuft deshalb ohne
 Änderungen in vollem Umfang.
 
+## Screenshots
+
+<p>
+  <img src="../../screenshots/app-light.png" alt="Notizübersicht, hell" width="24%">
+  <img src="../../screenshots/app-dark.png" alt="Notizübersicht, dunkel" width="24%">
+  <img src="../../screenshots/app-editor-light.png" alt="Checkliste im Editor" width="24%">
+  <img src="../../screenshots/app-drawer.png" alt="Seitenleiste mit Labels" width="24%">
+</p>
+
+Erzeugt mit `scripts/readme-screenshots.mjs` (Frontend mit der Android-Schicht aus
+`www/` im Telefon-Viewport, siehe Kopf des Skripts).
+
 ## Funktionen
 
 | Bereich | Was die App kann |

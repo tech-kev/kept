@@ -107,7 +107,9 @@ body app-notes .main-container.native-phone-layout .note-container .note-main .t
 body app-notes .main-container.native-phone-layout .note-container .note-main .body {
   margin-left: 16px;
   margin-right: 16px;
-  color: var(--kk-on-surface);
+  /* Farbige Notizen bringen ihre lesbare Textfarbe mit (--note-ink), sonst wäre
+     die Schrift im Dark Mode auf hellen Notizfarben hell. */
+  color: var(--note-ink, var(--kk-on-surface));
 }
 
 /* „Angeheftet“ / „Sonstiges“: wie Keep klein, nicht in Großbuchstaben, auf Höhe des Kartentexts. */

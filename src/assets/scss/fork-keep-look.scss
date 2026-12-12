@@ -258,9 +258,9 @@ body.light-theme {
 //
 // Oben: Zurück, rechts Anheften, Erinnerung und Archivieren als getönte Knöpfe.
 // Unten: „+“, Farbe und Format links, Rückgängig, Wiederholen und „⋮“ rechts.
-// Die Knöpfe nehmen die Textfarbe der Notiz auf, damit sie auch auf farbigen
-// Notizen passen. Die Upstream-Regeln liegen in Media-Queries mit :host, daher
-// !important.
+// Die Knöpfe nehmen die Textfarbe der Notiz auf (--note-ink), damit sie auch auf
+// farbigen Notizen passen, z. B. helle Notizfarben im Dark Mode. Die
+// Upstream-Regeln liegen in Media-Queries mit :host, daher !important.
 
 $kk-tonal: color-mix(in srgb, currentColor 7%, transparent);
 
@@ -283,7 +283,7 @@ body app-input .mobile-compose-mode {
 
     .mobile-icon {
       opacity: 1 !important;
-      color: var(--kk-on-surface) !important;
+      color: var(--note-ink, var(--kk-on-surface)) !important;
     }
 
     .mobile-icon.history { display: none !important; }
@@ -295,7 +295,7 @@ body app-input .mobile-compose-mode {
       height: 40px !important;
       border-radius: 14px !important;
       background: $kk-tonal !important;
-      color: var(--kk-on-variant) !important;
+      color: var(--note-ink, var(--kk-on-variant)) !important;
 
       &:active { background: color-mix(in srgb, currentColor 14%, transparent) !important; }
 
@@ -322,7 +322,7 @@ body app-input .mobile-compose-mode {
       height: 40px !important;
       border-radius: 14px !important;
       background: $kk-tonal !important;
-      color: var(--kk-on-variant) !important;
+      color: var(--note-ink, var(--kk-on-variant)) !important;
       opacity: 1 !important;
 
       &:active { background: color-mix(in srgb, currentColor 14%, transparent) !important; }
