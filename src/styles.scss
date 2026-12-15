@@ -1,4 +1,7 @@
 @import "timepicker-ui/main.css";
+// Fork tech-kev: icon font and logo font served locally instead of from Google Fonts,
+// first so the rest of the stylesheet overrides it like before.
+@import "./assets/fonts/local-cdn-fonts.scss";
 
 :root {
   --note-width: 240px;

@@ -1,0 +1,61 @@
+// Fork tech-kev: Material Symbols Outlined und Lobster Two lokal statt aus dem
+// Google-Fonts-CDN. Kam die CDN-Anfrage beim Start nicht durch (schwaches Netz
+// in der App, offline, langsamer Abruf), fehlte die Symbolschrift samt der
+// Grundregel für .material-symbols-outlined. Statt der Icons standen dann ihre
+// Namen als Text da („arrow_back“, „more_vert“ …).
+//
+// Quelle: fonts.googleapis.com/css2 am 2026-12-16, unverändert umbenannt.
+//   MaterialSymbolsOutlined.woff2  aus family=Material+Symbols+Outlined
+//     (statische Standardvariante wie bisher: FILL 0, wght 400, GRAD 0, opsz 24),
+//     SHA-256 9aa8d91f507c18f61e610abcd449616c06b9858d93ba45ae9513d7bbb17fda1a,
+//     Lizenz Apache 2.0 (LICENSE-MaterialSymbols.txt)
+//   LobsterTwo-Regular.woff2, LobsterTwo-Bold.woff2  aus family=Lobster+Two:wght@400;700 (latin),
+//     SHA-256 a7d4d1f59e18b023980c0062258574cda68ad87423d7e467694ed7af6d946fda und
+//     d806a9eb799386a34c943bec4029556aa9d60ae023ce5f221565f3efaf9a6543,
+//     Lizenz OFL-1.1 (OFL-LobsterTwo.txt)
+
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("MaterialSymbolsOutlined.woff2") format("woff2");
+}
+
+// Grundregel, die bisher die CDN-Datei mitlieferte.
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: 'liga';
+  font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
+}
+
+$lobster-latin-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+
+@font-face {
+  font-family: 'Lobster Two';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("LobsterTwo-Regular.woff2") format("woff2");
+  unicode-range: $lobster-latin-range;
+}
+
+@font-face {
+  font-family: 'Lobster Two';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("LobsterTwo-Bold.woff2") format("woff2");
+  unicode-range: $lobster-latin-range;
+}
