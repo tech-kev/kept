@@ -8,6 +8,7 @@ import { SharedService } from './services/shared.service';
 import { ShareIntentsService } from './services/share-intents.service';
 import { AuthService } from './services/auth.service';
 import { ManagedHostingService } from './services/managed-hosting.service';
+import { closeKeepOverlay } from './utils/keep-escape';
 
 type AppBackButtonEvent = { canGoBack?: boolean };
 type PluginListenerHandle = { remove: () => Promise<void> | void };
@@ -296,6 +297,10 @@ export class AppComponent implements OnInit, OnDestroy {
 
   private handleAndroidBackButton(event: AppBackButtonEvent) {
     if (this.closeOpenTooltip()) return;
+
+    // Fork tech-kev (SOF-106): an open bottom sheet, reminder dialog or "find in note"
+    // closes first, instead of the whole note (see utils/keep-escape.ts).
+    if (closeKeepOverlay()) return;
 
     if (this.shared.selectedNoteIds.value.length) {
       this.shared.clearNoteSelection();

@@ -20,3 +20,9 @@ test('jährlich: verpasste Jahre werden übersprungen', () => {
   assert.equal(nextRepeatDueAt('2020-06-01T10:00:00.000Z', { type: 'yearly' }, 'UTC', Date.parse('2026-12-07T00:00:00.000Z')),
     '2027-06-01T10:00:00.000Z');
 });
+
+// Fork tech-kev: Uhrzeit vom Anker auch bei täglich, sonst bliebe 03:30 nach der Sommerzeit-Lücke.
+test('täglich: nach der Sommerzeit-Lücke wieder zur Uhrzeit des Ankers', () => {
+  assert.equal(nextRepeatDueAt('2026-03-29T01:30:00.000Z', { type: 'daily' }, 'Europe/Berlin', Date.parse('2026-03-29T02:00:00.000Z'), '2026-03-28T01:30:00.000Z'),
+    '2026-03-30T00:30:00.000Z');
+});

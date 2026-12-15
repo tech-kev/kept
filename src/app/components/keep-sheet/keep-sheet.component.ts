@@ -1,4 +1,5 @@
-import { Component, ElementRef, EventEmitter, HostListener, OnDestroy, OnInit, Output } from '@angular/core';
+import { Component, ElementRef, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
+import { listenForEscape } from 'src/app/utils/keep-escape';
 
 /**
  * Fork tech-kev (SOF-106): Bottom Sheet wie in Google Keep (Menüs „+“, „⋮“ und
@@ -22,13 +23,16 @@ export class KeepSheetComponent implements OnInit, OnDestroy {
   constructor(private host: ElementRef<HTMLElement>) {}
 
   // Am <body> hängen, damit position: fixed nicht an einem transformierten Vorfahren hängt.
-  ngOnInit() { document.body.appendChild(this.host.nativeElement); }
+  private stopEscape?: () => void;
 
-  ngOnDestroy() { this.host.nativeElement.remove(); }
+  ngOnInit() {
+    document.body.appendChild(this.host.nativeElement);
+    // Escape und Android-Zurück schließen nur das Blatt, nicht die Notiz (utils/keep-escape.ts).
+    this.stopEscape = listenForEscape(() => this.closed.emit());
+  }
 
-  @HostListener('document:keydown.escape', ['$event'])
-  onEscape(event: Event) {
-    event.stopPropagation();
-    this.closed.emit();
+  ngOnDestroy() {
+    this.stopEscape?.();
+    this.host.nativeElement.remove();
   }
 }

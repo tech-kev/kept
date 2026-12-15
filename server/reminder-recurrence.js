@@ -61,7 +61,10 @@ function nextRepeatDueAt(dueAtUtc, repeatRule, timezone = 'UTC', nowMs = Date.no
         day: Math.min(anchorLocal.day, lastDay), hour: anchorLocal.hour, minute: anchorLocal.minute, second: anchorLocal.second };
     } else {
       const nextDate = new Date(Date.UTC(local.year, local.month - 1, local.day + interval));
-      local = { ...local, year: nextDate.getUTCFullYear(), month: nextDate.getUTCMonth() + 1, day: nextDate.getUTCDate() };
+      // Fork tech-kev: wall time from the anchor, like monthly. Otherwise a reminder in the
+      // spring DST gap (02:30 -> 03:30) stayed one hour late on every following day.
+      local = { ...local, year: nextDate.getUTCFullYear(), month: nextDate.getUTCMonth() + 1, day: nextDate.getUTCDate(),
+        hour: anchorLocal.hour, minute: anchorLocal.minute, second: anchorLocal.second };
     }
     const next = instantAt(local, milliseconds, zone);
     if (next.getTime() > nowMs) return next.toISOString();

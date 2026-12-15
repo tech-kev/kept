@@ -4,7 +4,7 @@
     <app-keep-sheet (closed)="close()">
       <div class="kk-sheet-title">{{ 'keep_reminder.remind_later' | translate }}</div>
       <div class="kk-sheet-divider"></div>
-      @for (row of presetRows(); track row.label) {
+      @for (row of presetRows(); track $index) {
         <button type="button" class="kk-sheet-item" (click)="choosePreset(row)">
           <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
           <span class="kk-label">{{ row.label }}</span>
@@ -20,7 +20,7 @@
     <div class="kr-menu-scrim" (click)="close()"></div>
     <div class="kr-menu" role="menu" [ngStyle]="menuStyle" (click)="$event.stopPropagation()">
       <div class="kr-menu-title">{{ 'keep_reminder.remind_later' | translate }}</div>
-      @for (row of presetRows(); track row.label) {
+      @for (row of presetRows(); track $index) {
         <button type="button" role="menuitem" class="kr-menu-item" (click)="choosePreset(row)">
           <span class="kk-label">{{ row.label }}</span>
           <span class="kk-trailing">{{ row.time }}</span>

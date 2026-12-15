@@ -1,4 +1,5 @@
 import { AfterViewInit, Component, ElementRef, EventEmitter, Input, OnDestroy, Output, ViewChild } from '@angular/core';
+import { listenForEscape } from 'src/app/utils/keep-escape';
 
 /**
  * Fork tech-kev (SOF-106): „In der Notiz suchen“ wie in Google Keep.
@@ -38,12 +39,17 @@ export class KeepNoteFindComponent implements AfterViewInit, OnDestroy {
 
   constructor(private host: ElementRef<HTMLElement>) {}
 
+  private stopEscape?: () => void;
+
   ngAfterViewInit() {
     document.body.appendChild(this.host.nativeElement);
+    // Escape und Android-Zurück schließen nur die Suche, nicht die Notiz (utils/keep-escape.ts).
+    this.stopEscape = listenForEscape(() => this.close());
     setTimeout(() => this.input?.nativeElement.focus(), 0);
   }
 
   ngOnDestroy() {
+    this.stopEscape?.();
     this.clearHighlights();
     this.host.nativeElement.remove();
   }

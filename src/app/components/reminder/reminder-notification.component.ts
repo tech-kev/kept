@@ -95,6 +95,8 @@ export class ReminderNotificationComponent implements OnInit, OnDestroy {
     // Android's native alarm owns system delivery for local timer events.
     // The subscriber still updates the in-app banner and plays its sound.
     if (payload.source === 'local' && Capacitor.getPlatform() === 'android') return;
+    // Fork tech-kev: the app's own alarms already notify (no duplicate for server events).
+    if (this.reminderService.nativeOwnsReminderDelivery()) return;
 
     if (this.reminderService.isAndroidNativeNotificationAvailable()) {
       this.reminderService.postAndroidReminderNotification(payload).catch(error => {

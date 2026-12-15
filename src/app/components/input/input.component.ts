@@ -1643,6 +1643,12 @@ export class InputComponent implements OnInit {
   }
 
   reset() {
+    // Fork tech-kev (SOF-106): the composer stays mounted, so its bottom sheets,
+    // reminder dialog and "find in note" would otherwise stay open over the list,
+    // and a reminder picked afterwards would land on the next new note.
+    this.keepSheet = null
+    this.findInNoteOpen = false
+    this.closeKeepReminder()
     this.cancelCboxTextTouch()
     this.editorGeneration++
     this.checklistModeUndo = []

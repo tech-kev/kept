@@ -599,15 +599,24 @@ export class NotesService {
   // Fork tech-kev (SOF-126): Like Keep, a note that is pinned or unpinned moves
   // to the top of its new group instead of keeping its old rank there.
   async update(object: NoteI, id: number) {
-    const wasPinned = !!(await this.cachedOrLoadedNote(id))?.pinned;
+    const currentId = await this.currentNoteId(id);
+    const wasPinned = !!(await this.cachedOrLoadedNote(currentId))?.pinned;
     await this.saveNote(object, id);
-    await this.moveToTopAfterPinChange(id, wasPinned, object.pinned);
+    await this.moveToTopAfterPinChange(currentId, wasPinned, object.pinned);
   }
 
   async updateKey(object: UpdateKeyI, id: number) {
-    const wasPinned = !!(await this.cachedOrLoadedNote(id))?.pinned;
+    const currentId = await this.currentNoteId(id);
+    const wasPinned = !!(await this.cachedOrLoadedNote(currentId))?.pinned;
     await this.saveNoteFields(object, id);
-    await this.moveToTopAfterPinChange(id, wasPinned, object.pinned);
+    await this.moveToTopAfterPinChange(currentId, wasPinned, object.pinned);
+  }
+
+  // Fork tech-kev (SOF-91/126): the editor may still hold the temporary ID of a
+  // note the server has since given its own ID; pin state and reorder need the current one.
+  private async currentNoteId(id: number) {
+    if (!this.offlineSync.writesLocally || !this.offlineSync.partition || !this.localNoteSyncIds.has(id)) return id;
+    return (await this.storedNote(id))?.id ?? id;
   }
 
   private async moveToTopAfterPinChange(id: number, wasPinned: boolean, pinned: boolean | undefined) {
@@ -919,7 +928,8 @@ export class NotesService {
       const stored = file.slice(0,file.size,attachmentMimeType(resolvedName,file.type));
       const syncId = `attachment-${createUuid()}`;
       const value = await this.offlineSync.commit('attachment.upsert', syncId, {
-        noteId, noteSyncId: note.syncId, originalName: resolvedName,
+        // Fork tech-kev (SOF-91): the note's current ID; noteId may be its temporary one.
+        noteId: note.id ?? noteId, noteSyncId: note.syncId, originalName: resolvedName,
         fileSize: stored.size, mimeType: stored.type, uploadedAt: new Date().toISOString()
       }, { blobs: [{ key: `attachment:${syncId}`, value: stored }] });
       await this.load(); return value as unknown as NoteAttachmentI;

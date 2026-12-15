@@ -83,7 +83,10 @@ export class UserPreferencesService {
     this.pendingUi = { ...this.pendingUi, ...clean };
     this.refresh();
     try {
-      await this.auth.updateAccountPreferences({ uiPreferences: clean });
+      // Alle noch ausstehenden Änderungen mitsenden: updateAccountPreferences füllt mit dem
+      // Kontostand auf, und darin fehlt eine Änderung, deren Speichern noch läuft. Sonst
+      // setzte eine zweite schnelle Änderung die erste auf den alten Wert zurück.
+      await this.auth.updateAccountPreferences({ uiPreferences: { ...this.pendingUi } });
     } catch (error) {
       console.warn('Could not save the setting to the account', error);
     } finally {

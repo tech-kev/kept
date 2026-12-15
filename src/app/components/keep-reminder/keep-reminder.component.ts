@@ -4,6 +4,7 @@ import { uiLocale, uiPlural, uiText } from 'src/app/i18n/messages';
 import { ForkUiPreferencesService, ReminderPreset, ReminderTimeSlots } from 'src/app/services/fork-ui-preferences.service';
 import { UserPreferencesService } from 'src/app/services/user-preferences.service';
 import { isNativePhonePlatform } from 'src/app/utils/platform';
+import { listenForEscape } from 'src/app/utils/keep-escape';
 
 export interface KeepReminderResult {
   date: Date;
@@ -94,6 +95,7 @@ export class KeepReminderComponent implements OnInit, OnDestroy {
     // Am <body> hängen: Im Browser ist das Editor-Fenster transformiert, dort wäre
     // position: fixed sonst relativ zum Fenster statt zum Bildschirm.
     document.body.appendChild(this.host.nativeElement);
+    this.stopEscape = listenForEscape(() => this.onEscape());
     if (this.existing?.dueAtUtc) {
       this.applyExisting(this.existing);
       this.view = 'dialog';
@@ -104,7 +106,10 @@ export class KeepReminderComponent implements OnInit, OnDestroy {
     this.positionMenu();
   }
 
+  private stopEscape?: () => void;
+
   ngOnDestroy() {
+    this.stopEscape?.();
     this.host.nativeElement.remove();
   }
 
@@ -119,9 +124,8 @@ export class KeepReminderComponent implements OnInit, OnDestroy {
     this.closed.emit();
   }
 
-  @HostListener('document:keydown.escape', ['$event'])
-  onEscape(event: Event) {
-    event.stopPropagation();
+  /** Escape und Android-Zurück (siehe utils/keep-escape.ts): erst Auswahlliste, dann Unteransicht, dann schließen. */
+  onEscape() {
     if (this.dropdown) { this.dropdown = null; return; }
     if (this.view === 'date' || this.view === 'time' || this.view === 'custom') { this.view = 'dialog'; return; }
     this.close();

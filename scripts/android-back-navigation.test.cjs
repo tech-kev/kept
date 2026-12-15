@@ -31,7 +31,8 @@ function harness({ drawer = false, expanded = true, route = '/archive' } = {}) {
       return null;
     } },
     window: { history: { back: () => events.push('back') } },
-    CapacitorApp: { exitApp: () => events.push('exit') }
+    CapacitorApp: { exitApp: () => events.push('exit') },
+    closeKeepOverlay: () => false
   });
   vm.runInContext(navigation, context);
   const app = Object.create(context.BackNavigation.prototype);

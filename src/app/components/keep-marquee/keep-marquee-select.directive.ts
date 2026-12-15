@@ -63,7 +63,11 @@ export class KeepMarqueeSelectDirective implements OnInit, OnDestroy {
     const wasActive = this.active;
     this.stop();
     // Der Klick am Ende des Ziehens soll nichts öffnen oder abwählen.
-    if (wasActive) document.addEventListener('click', this.swallowClick, { capture: true, once: true });
+    if (!wasActive) return;
+    document.addEventListener('click', this.swallowClick, { capture: true, once: true });
+    // Released outside the window or over the scrollbar there is no click; the
+    // listener must not swallow the next real click (e.g. opening a note).
+    setTimeout(() => document.removeEventListener('click', this.swallowClick, { capture: true }), 0);
   };
 
   private swallowClick = (event: Event) => {

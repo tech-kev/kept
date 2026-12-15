@@ -604,9 +604,15 @@ export class OfflineSyncService implements OnDestroy {
     entries.forEach((entry, index) => {
       const result = results[index];
       if (entry.type !== 'note.upsert' || !entry.base || !result?.ok) return;
+      // Fork tech-kev: only the last save of a note in this batch counts. If it won,
+      // an earlier save that lost was just an older draft of this device; if it is
+      // recent (live editing), no copy either.
+      lost.delete(entry.syncId);
       if (!(Date.now() - Number(entry.createdAt) >= OfflineSyncService.CONFLICT_COPY_MIN_WAIT_MS)) return;
       const saved = entry.payload as Record<string, any>;
-      if (saved?.['lockHash'] === 'e2e:v1') return;
+      // Fork tech-kev: a copy drops the lock fields, so a locked note (passcode or
+      // end-to-end) would show up unlocked. Never copy locked notes.
+      if (isLockedNote(saved)) return;
       const savedKey = noteContentKey(saved);
       // This device's save lost: keep it if it changed what the note says and
       // differs from the version that won.
@@ -617,7 +623,7 @@ export class OfflineSyncService implements OnDestroy {
       // This device's save won over a version it never saw: keep that version
       // if it changed what the note says.
       const replaced = result['replaced'];
-      if (replaced && replaced['lockHash'] !== 'e2e:v1') {
+      if (replaced && !isLockedNote(replaced)) {
         const replacedKey = noteContentKey(replaced);
         if (replacedKey !== entry.base.contentKey && replacedKey !== savedKey) this.conflictCopies$.next(replaced);
       }
@@ -864,4 +870,9 @@ export class OfflineSyncService implements OnDestroy {
     };
     await Promise.all(Array.from({ length: this.mediaCacheConcurrency }, worker));
   }
+}
+
+// Fork tech-kev: passcode lock (lockHash/lockSalt) or end-to-end lock ('e2e:v1').
+function isLockedNote(note: Record<string, any> | null | undefined): boolean {
+  return !!(note && (note['locked'] || note['lockHash'] || note['lockSalt'] || note['encryptedContent']));
 }

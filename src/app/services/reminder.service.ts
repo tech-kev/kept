@@ -542,6 +542,16 @@ export class ReminderService {
     return this.isAndroidGeofenceAvailable();
   }
 
+  /**
+   * Fork tech-kev: The Android app arms every reminder itself (nativeWorkspace.syncReminders,
+   * plus its own server reminder sync) and shows each occurrence once. A reminder-fired
+   * event from the server must not post a second notification then; for repeating
+   * reminders the status stays pending, so handleFired cannot filter it.
+   */
+  nativeOwnsReminderDelivery() {
+    return isAndroid && (this.auth.isLocal || !!this.nativeWorkspace.capabilities$.value?.durableActions);
+  }
+
   async postAndroidReminderNotification(payload: ReminderFiredPayload) {
     if (!this.isAndroidGeofenceAvailable()) return;
     await KeptGeofence!.postNotification({
@@ -721,13 +731,25 @@ export class ReminderService {
     const next = new Date(dueAtUtc);
     if (Number.isNaN(next.getTime())) return null;
     const now = Date.now();
+    // Fork tech-kev (SOF-106): like server/reminder-recurrence.js, a day missing in the
+    // target month (29.02., 31.) falls on its last day instead of spilling into the next
+    // month; later months return to the original day.
+    const anchorDay = next.getUTCDate();
+    let months = 0;
+    const base = new Date(next.getTime());
     let guard = 0;
     while (next.getTime() <= now && guard < 730) {
       guard += 1;
       if (repeat.type === 'daily') next.setUTCDate(next.getUTCDate() + 1);
       else if (repeat.type === 'weekly') next.setUTCDate(next.getUTCDate() + 7);
-      else if (repeat.type === 'monthly') next.setUTCMonth(next.getUTCMonth() + 1);
-      else if (repeat.type === 'yearly') next.setUTCFullYear(next.getUTCFullYear() + 1);
+      else if (repeat.type === 'monthly' || repeat.type === 'yearly') {
+        months += repeat.type === 'yearly' ? 12 : 1;
+        const target = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + months, 1,
+          base.getUTCHours(), base.getUTCMinutes(), base.getUTCSeconds(), base.getUTCMilliseconds()));
+        const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+        target.setUTCDate(Math.min(anchorDay, lastDay));
+        next.setTime(target.getTime());
+      }
       else next.setUTCDate(next.getUTCDate() + Math.max(1, Number(repeat.intervalDays || 1)));
     }
     return next.toISOString();
