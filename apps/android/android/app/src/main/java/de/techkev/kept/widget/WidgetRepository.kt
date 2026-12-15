@@ -151,10 +151,18 @@ object WidgetAuth {
     fun syncFrom(webView: WebView, done: (Context) -> Unit = {}) {
         val context = webView.context.applicationContext
         val server = ServerSettings.serverUrl(context)
-        val script = "(function(){try{var s=JSON.parse(localStorage.getItem('gk_session')||'null');" +
-            "return s&&typeof s.token==='string'?s.token:''}catch(e){return ''}})()"
+        // Fork tech-kev: null = Seite noch nicht geladen (Kaltstart, about:blank). Das ist
+        // keine Abmeldung; vorher wurde dann das Token gelöscht und der Erinnerungs-Abgleich
+        // samt den Weckern vom Server beendet.
+        val script = "(function(){if(!/^https?:$/.test(location.protocol))return null;" +
+            "try{var s=JSON.parse(localStorage.getItem('gk_session')||'null');" +
+            "return s&&typeof s.token==='string'?s.token:''}catch(e){return null}})()"
         Handler(Looper.getMainLooper()).post {
             webView.evaluateJavascript(script) { raw ->
+                if (raw == null || raw == "null") {
+                    done(context)
+                    return@evaluateJavascript
+                }
                 val token = runCatching { JSONArray("[$raw]").getString(0) }.getOrNull().orEmpty()
                 if (server == null || token.isBlank()) {
                     clear(context)

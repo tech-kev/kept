@@ -76,8 +76,9 @@ object ShareIntake {
     fun capture(context: Context, intent: Intent): Record? {
         if (!canHandle(intent)) return null
         val intentId = UUID.randomUUID().toString()
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotEmpty() }
-        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim()?.takeIf { it.isNotEmpty() }
+        // Fork tech-kev: CharSequence, formatierter Text (setHtmlText) kommt als Spanned, getStringExtra lieferte null.
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val subject = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
         val isUrl = text != null && Patterns.WEB_URL.matcher(text).matches() && !text.contains(' ')
         val content = when {
             text == null -> null

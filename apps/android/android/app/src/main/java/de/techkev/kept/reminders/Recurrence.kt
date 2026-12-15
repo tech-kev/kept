@@ -52,7 +52,9 @@ object Recurrence {
                 val day = minOf(anchorLocal.dayOfMonth, firstOfNext.lengthOfMonth())
                 LocalDateTime.of(firstOfNext.withDayOfMonth(day), anchorLocal.toLocalTime().withNano(0))
             } else {
-                local.plusDays(stepDays)
+                // Fork tech-kev: Uhrzeit vom Anker wie bei monatlich. Sonst blieb eine Erinnerung
+                // aus der Sommerzeit-Lücke (02:30 -> 03:30) an allen Folgetagen eine Stunde zu spät.
+                LocalDateTime.of(local.toLocalDate().plusDays(stepDays), anchorLocal.toLocalTime().withNano(0))
             }
             val next = resolve(local.withNano(nanos), zone)
             if (next.isAfter(now)) return next

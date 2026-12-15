@@ -1,5 +1,6 @@
 package de.techkev.kept.plugins
 
+import android.content.ComponentName
 import android.content.Intent
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -27,7 +28,11 @@ class KeptShareTextPlugin : Plugin() {
         }
         activity.runOnUiThread {
             try {
-                activity.startActivity(Intent.createChooser(send, title.ifBlank { null }))
+                val chooser = Intent.createChooser(send, title.ifBlank { null }).apply {
+                    // Fork tech-kev: Kept selbst nicht anbieten, ein Tipp darauf legte eine Kopie der Notiz an.
+                    putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(activity, activity.javaClass)))
+                }
+                activity.startActivity(chooser)
                 call.resolve()
             } catch (error: Exception) {
                 call.reject(error.message ?: "share failed", error)

@@ -39,6 +39,10 @@ class RecurrenceTest {
     @Test fun dailyOnDstDay() =
         assertEquals("2026-03-29T23:30:00.000Z", next("2026-03-29T00:30:00.000Z", """{"type":"daily"}""", "Europe/Berlin", "2026-03-29T01:00:00.000Z"))
 
+    // Fork tech-kev: 02:30 fällt am Umstellungstag auf 03:30, danach wieder 02:30.
+    @Test fun dailyReturnsToAnchorTimeAfterDstGap() =
+        assertEquals("2026-03-30T00:30:00.000Z", next("2026-03-29T01:30:00.000Z", """{"type":"daily"}""", "Europe/Berlin", "2026-03-29T02:00:00.000Z", "2026-03-28T01:30:00.000Z"))
+
     @Test fun monthlyAcrossYear() =
         assertEquals("2027-01-31T23:00:00.000Z", next("2026-12-31T23:00:00.000Z", """{"type":"monthly"}""", "UTC", "2027-01-01T00:00:00.000Z"))
 
