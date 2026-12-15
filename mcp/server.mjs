@@ -29,7 +29,8 @@ const openAiFileSchema = z.object({
   file_name: z.string().optional()
 }).strict().describe('ChatGPT-provided file input');
 const repeatRuleSchema = z.object({
-  type: z.enum(['none', 'daily', 'weekly', 'monthly', 'custom_days']),
+  // Fork tech-kev (SOF-106): 'yearly' as in server/reminder-recurrence.js.
+  type: z.enum(['none', 'daily', 'weekly', 'monthly', 'yearly', 'custom_days']),
   intervalDays: z.number().int().positive().optional(),
   moveToTopOnTrigger: z.boolean().optional()
 });

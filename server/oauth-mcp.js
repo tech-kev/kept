@@ -683,7 +683,10 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
         ? 'unknown or expired state (sign-in took longer than 10 minutes, or the database changed since it started)'
         : 'the provider sent no state parameter'));
     }
-    const entry = { codeHash: sha256(req.query.code), flow, target: completeOidcCallback(req, flow, settings, state) };
+    // A database error must not leave a rejected promise in the replay cache (JSON 500 for 60 s).
+    const target = completeOidcCallback(req, flow, settings, state)
+      .catch(error => oidcFailureTarget(req, flow, 'server_error', error?.message || String(error)));
+    const entry = { codeHash: sha256(req.query.code), flow, target };
     recentOidcCallbacks.set(stateHash, entry);
     setTimeout(() => recentOidcCallbacks.delete(stateHash), OIDC_CALLBACK_REPLAY_MS).unref?.();
     res.redirect(await entry.target);

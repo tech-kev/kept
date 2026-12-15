@@ -9,7 +9,8 @@ test('Prüfung: gültige Werte bleiben, ungültige und unbekannte fallen weg', (
   assert.deepEqual(normalizeUiPreferences('kein json'), {});
   assert.deepEqual(normalizeUiPreferences([1]), {});
   assert.equal(validateUiPreferencesPatch({ reminderMoveToTop: 'ja' }).ok, false);
-  assert.equal(validateUiPreferencesPatch({ nope: true }).ok, false);
+  // Unbekannte Schlüssel (neuere App, älterer Server) werden verworfen statt abgelehnt.
+  assert.deepEqual(validateUiPreferencesPatch({ nope: true, reminderMoveToTop: true }), { ok: true, value: { reminderMoveToTop: true } });
   assert.equal(validateUiPreferencesPatch({ reminderPresets: [{ day: 'today', time: '25:00' }, { day: 'today', time: '08:00' }, { day: 'today', time: '08:00' }] }).ok, false);
   assert.equal(validateUiPreferencesPatch({ reminderTimeSlots: { morning: '07:30', afternoon: '12:00', evening: '19:00' } }).ok, true);
   assert.deepEqual(resolveUiPreferences({}), JSON.parse(JSON.stringify(UI_PREFERENCE_DEFAULTS)));

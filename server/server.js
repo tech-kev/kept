@@ -710,7 +710,10 @@ async function init() {
     for (const row of await all("SELECT userId, value FROM fork_user_preferences WHERE key = 'reminderMoveToTop'")) {
       const user = await get('SELECT uiPreferences FROM users WHERE id = ?', [row.userId]);
       if (!user) continue;
-      const value = { ...normalizeUiPreferences(user.uiPreferences), ...normalizeUiPreferences({ reminderMoveToTop: JSON.parse(row.value) }) };
+      // A damaged old value must not stop the server from starting.
+      let legacyValue;
+      try { legacyValue = JSON.parse(row.value); } catch { continue; }
+      const value = { ...normalizeUiPreferences(user.uiPreferences), ...normalizeUiPreferences({ reminderMoveToTop: legacyValue }) };
       await run('UPDATE users SET uiPreferences = ? WHERE id = ?', [JSON.stringify(value), row.userId]);
     }
     await run('DROP TABLE fork_user_preferences');
@@ -1373,8 +1376,12 @@ function attachmentPath(storedFilename) {
   return path.join(uploadDir, filename);
 }
 
-function sha256File(filePath) {
-  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+// Fork tech-kev: streamed, because attachments may be up to 5 GiB (SOF-31).
+// readFileSync fails above 2 GiB and blocked the event loop for large files.
+async function sha256File(filePath) {
+  const hash = crypto.createHash('sha256');
+  for await (const chunk of fs.createReadStream(filePath)) hash.update(chunk);
+  return hash.digest('hex');
 }
 
 async function deleteAttachmentFilesForNote(noteId) {
@@ -5639,7 +5646,13 @@ app.post('/api/uploads/images', requireAuth, upload.single('image'), asyncRoute(
     return res.status(400).json({ error: 'Invalid image upload operation ID.' });
   }
   const now = new Date().toISOString();
-  const contentHash = sha256File(req.file.path);
+  let contentHash;
+  try {
+    contentHash = await sha256File(req.file.path);
+  } catch (error) {
+    storageQuota.remove(req.file.path).catch(() => undefined);
+    throw error;
+  }
   const response = {
     url: `${PRIVATE_IMAGE_PREFIX}${req.file.filename}`,
     name: req.file.originalname || req.file.filename,
@@ -5664,7 +5677,7 @@ app.post('/api/uploads/images', requireAuth, upload.single('image'), asyncRoute(
       if (legacy) {
         const legacyPath = path.join(uploadDir, safeStoredImageFilename(legacy.storedFilename));
         if (!fs.existsSync(legacyPath)) return { status: 410, error: 'This image upload was already deleted.' };
-        const legacyHash = sha256File(legacyPath);
+        const legacyHash = await sha256File(legacyPath);
         if (legacyHash !== contentHash) return { status: 409, error: 'Image operation ID was reused with different content.' };
         const legacyPayload = { url: `${PRIVATE_IMAGE_PREFIX}${legacy.storedFilename}`, name: legacy.originalName,
           size: legacy.fileSize, type: legacy.mimeType };
@@ -5790,7 +5803,13 @@ app.post('/api/notes/:noteId/attachments', requireAuth, allowLargeUpload, upload
     return res.status(400).json({ error: 'Invalid attachment operation or sync ID.' });
   }
   const now = new Date().toISOString();
-  const contentHash = sha256File(req.file.path);
+  let contentHash;
+  try {
+    contentHash = await sha256File(req.file.path);
+  } catch (error) {
+    storageQuota.remove(req.file.path).catch(() => undefined);
+    throw error;
+  }
   let result;
   try {
     result = await withDatabaseTransaction(async () => {
@@ -5825,7 +5844,7 @@ app.post('/api/notes/:noteId/attachments', requireAuth, allowLargeUpload, upload
       if (existing) {
         if (existing.noteId !== noteId) return { status: 409, error: 'Attachment sync ID belongs to a different note.' };
         const existingPath = attachmentPath(existing.storedFilename);
-        if (!fs.existsSync(existingPath) || sha256File(existingPath) !== contentHash) {
+        if (!fs.existsSync(existingPath) || await sha256File(existingPath) !== contentHash) {
           return { status: 409, error: 'Attachment sync ID was reused with different content.' };
         }
         const existingPayload = attachmentResponse(existing);

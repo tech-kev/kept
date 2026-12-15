@@ -59,13 +59,17 @@ function normalizeUiPreferences(value) {
   return result;
 }
 
-/** Prüft eine Änderung. Fehler bei unbekannten Schlüsseln oder ungültigen Werten. */
+/**
+ * Prüft eine Änderung. Fehler bei ungültigen Werten. Unbekannte Schlüssel werden
+ * verworfen: Die App bringt ihr eigenes Frontend mit und kann neuer sein als der
+ * Server. Würde der Server sie ablehnen, hinge der ganze Abgleich der Einstellungen
+ * (auch Sprache und Design) fest.
+ */
 function validateUiPreferencesPatch(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, error: 'uiPreferences must be an object.' };
   for (const [key, value] of Object.entries(patch)) {
     const valid = VALIDATORS[key];
-    if (!valid) return { ok: false, error: `Unknown UI preference: ${key}` };
-    if (!valid(value)) return { ok: false, error: `Invalid value for ${key}.` };
+    if (valid && !valid(value)) return { ok: false, error: `Invalid value for ${key}.` };
   }
   return { ok: true, value: normalizeUiPreferences(patch) };
 }
