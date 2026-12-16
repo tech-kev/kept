@@ -6643,7 +6643,11 @@ async function executeSyncMutation(userId, mutation) {
 async function applyWorkspaceReminderOccurrence(userId,mutation) {
   const payload=mutation.payload || {};
   const reminder=await get('SELECT * FROM reminders WHERE syncId = ? AND userId = ?', [mutation.syncId,userId]);
-  if (!reminder || !await reminderIsVisibleToUser(reminder,userId)) return {ok:false,error:'Reminder is not accessible.'};
+  // Fork tech-kev: The reminder was deleted, or its note archived, trashed or no longer
+  // shared, after the device fired it. The occurrence is obsolete, like one of an older
+  // schedule below. A refusal without status stayed in the app's queue forever
+  // ("Sync failed · 1 waiting", "Reminder is not accessible.").
+  if (!reminder || !await reminderIsVisibleToUser(reminder,userId)) return {ok:true,skipped:true,...(reminder ? {id:reminder.id} : {})};
   const version=Number(reminder.scheduleVersion || 1);
   if (Number(payload.scheduleVersion) !== version || reminder.status === 'dismissed') return {ok:true,skipped:true,id:reminder.id};
   const due=normalizeReminderDueAt(payload.occurrenceDueAtUtc);

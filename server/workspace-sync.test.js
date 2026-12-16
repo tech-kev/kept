@@ -44,6 +44,10 @@ test('protocol v2 catalog replay, ownership, tombstones, v1 compatibility and re
   const advanced=(await send([occurrence]))[0];assert.equal(advanced.ok,true);assert.equal(advanced.canonical.scheduleVersion,1,'native progress does not edit the schedule definition');
   assert.ok(Date.parse(advanced.canonical.dueAtUtc)>Date.now());
   assert.deepEqual((await send([occurrence]))[0],advanced);
+  // Fork tech-kev: an occurrence of a reminder the server no longer has is obsolete, not
+  // refused; a refusal without status stayed in the app's queue forever.
+  const orphan=(await send([mutation('reminder.occurrence','reminder-gone-before-sync',{occurrenceId:`reminder-gone-before-sync@${occurredAt}#v1`,occurrenceDueAtUtc:occurredAt,scheduleVersion:1})]))[0];
+  assert.equal(orphan.ok,true);assert.equal(orphan.skipped,true);
   const other=await request('/users',{...credentials,username:'other'},'POST',201);
   const otherToken=(await request('/auth/login',{username:'other',password:credentials.password})).token;
   const denied=await request('/sync/mutations',{protocolVersion:2,mutations:[mutation('note.upsert','existing',{id:before[0].id,noteTitle:'Hacked'})]},'POST',200,otherToken);
