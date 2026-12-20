@@ -44,8 +44,12 @@ object ServerAuth {
         return post(context, "$baseUrl/api/auth/login", body)
     }
 
-    suspend fun exchangeOidcCode(context: Context, baseUrl: String, code: String): Outcome =
-        post(context, "$baseUrl/api/auth/oidc/exchange", JSONObject().put("code", code))
+    suspend fun exchangeOidcCode(context: Context, baseUrl: String, code: String, totp: String? = null): Outcome {
+        val body = JSONObject().put("code", code)
+        // SOF-29: Kept-2FA, wenn der Provider keine MFA gemeldet hat (amr).
+        if (!totp.isNullOrBlank()) body.put("totpToken", totp.trim())
+        return post(context, "$baseUrl/api/auth/oidc/exchange", body)
+    }
 
     fun oidcStartUri(baseUrl: String): Uri =
         Uri.parse("$baseUrl/api/auth/oidc/start").buildUpon()

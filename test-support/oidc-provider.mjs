@@ -9,9 +9,17 @@ export async function startProvider({ clientSecret } = {}) {
   const codes = new Map();
   let identity = { sub: 'primary-subject', email: 'admin@example.test', name: 'Admin User' };
   let issuer = '';
+  // Fork tech-kev (SOF-29): ID-token claims to override (nonce, aud, exp, groups, amr …)
+  // and a switch that makes the provider answer 503 like an unreachable Authentik.
+  let tokenOverrides = {};
+  let down = false;
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, issuer || 'http://127.0.0.1');
+    if (down) {
+      res.writeHead(503, { 'content-type': 'text/plain' });
+      return res.end('unavailable');
+    }
     if (url.pathname === '/.well-known/openid-configuration') {
       res.setHeader('content-type', 'application/json');
       return res.end(JSON.stringify({
@@ -67,7 +75,10 @@ export async function startProvider({ clientSecret } = {}) {
       const payload = Buffer.from(JSON.stringify({
         iss: issuer, aud: 'kept-test', iat: now, exp: now + 300, nonce: record.nonce,
         sub: record.identity.sub, email: record.identity.email, email_verified: true,
-        name: record.identity.name, preferred_username: record.identity.email.split('@')[0]
+        name: record.identity.name, preferred_username: record.identity.email.split('@')[0],
+        ...(record.identity.groups ? { groups: record.identity.groups } : {}),
+        ...(record.identity.amr ? { amr: record.identity.amr } : {}),
+        ...tokenOverrides
       })).toString('base64url');
       const input = `${header}.${payload}`;
       const signature = sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url');
@@ -81,6 +92,8 @@ export async function startProvider({ clientSecret } = {}) {
   return {
     issuer,
     setIdentity(value) { identity = value; },
+    setTokenOverrides(value) { tokenOverrides = value || {}; },
+    setDown(value) { down = !!value; },
     close() { return new Promise(resolve => server.close(resolve)); }
   };
 }

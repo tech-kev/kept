@@ -7,7 +7,9 @@ const { startFixture } = require('../test-support/session-fixture.cjs');
 async function setup() {
   const { startProvider, completeProviderRedirect } = await import('../test-support/oidc-provider.mjs');
   const provider = await startProvider();
-  const env = { KEPT_DISABLE_PASSWORD_LOGIN: '0', KEPT_OIDC_ISSUER: provider.issuer, KEPT_OIDC_CLIENT_ID: 'kept-test', KEPT_OIDC_CLIENT_SECRET: 'test-secret' };
+  // Fork tech-kev (SOF-29): OIDC registration needs KEPT_OIDC_AUTO_CREATE and a group check.
+  const env = { KEPT_DISABLE_PASSWORD_LOGIN: '0', KEPT_OIDC_ISSUER: provider.issuer, KEPT_OIDC_CLIENT_ID: 'kept-test', KEPT_OIDC_CLIENT_SECRET: 'test-secret',
+    KEPT_OIDC_AUTO_CREATE: '1', KEPT_OIDC_ALLOWED_GROUPS: 'Familie' };
   let fixture, token;
   try {
     fixture = await startFixture({ env });
@@ -20,12 +22,12 @@ async function setup() {
     const credentials = { username: 'owner', displayName: 'Owner', password: 'isolated-oidc-password', email: 'owner@example.test' };
     const { user } = await api('/setup/admin', credentials, 'POST', 201);
     token = (await api('/auth/login', credentials)).token;
-    provider.setIdentity({ sub: 'admin-subject', email: credentials.email, name: 'Owner' });
+    provider.setIdentity({ sub: 'admin-subject', email: credentials.email, name: 'Owner', groups: ['Familie'] });
     const link = await api('/auth/oidc/link/start', {});
     assert.equal((await fetch(await completeProviderRedirect(link.url), { redirect: 'manual' })).status, 302);
     env.KEPT_DISABLE_PASSWORD_LOGIN = '1'; await fixture.restart();
     async function signIn(identity, native = false, oauthRequest = '') {
-      provider.setIdentity(identity);
+      provider.setIdentity({ groups: ['Familie'], ...identity });
       const params = new URLSearchParams({ ...(native ? { return_url: 'kept://auth/oidc' } : {}), ...(oauthRequest ? { oauth_request: oauthRequest } : {}) });
       const start = await fetch(`${fixture.origin}/api/auth/oidc/start?${params}`, { redirect: 'manual' });
       assert.equal(start.status, 302);
@@ -50,9 +52,11 @@ test('OIDC registration follows signup/approval policy and completes browser and
   let browser;
   try {
     const identity = { sub: 'new-subject', email: account.email, name: account.displayName };
+    await h.fixture.restart({ KEPT_OIDC_AUTO_CREATE: '0' });
+    await h.api('/settings/registration', { selfRegistrationEnabled: true, requireApproval: true }, 'PATCH');
     const disabled = await h.signIn(identity);
     assert.equal(disabled.searchParams.get('oidc_error'), 'no_account');
-    await h.api('/settings/registration', { selfRegistrationEnabled: true, requireApproval: true }, 'PATCH');
+    await h.fixture.restart({ KEPT_OIDC_AUTO_CREATE: '1' });
     const formUrl = await h.signIn(identity, false, 'pending-oauth');
     assert.match(formUrl.pathname, /^\/api\/auth\/oidc\/register\/kept_signup_/);
     const form = await fetch(formUrl);
@@ -124,9 +128,9 @@ test('OIDC signup proofs expire, respect policy changes and can only create one 
     const identity = { sub: 'one-use', email: account.email, name: 'New' };
     const first = await h.signIn(identity), second = await h.signIn(identity);
     await h.submit(first, account, 403, 'https://untrusted.example');
-    await h.api('/settings/registration', { selfRegistrationEnabled: false }, 'PATCH');
+    await h.fixture.restart({ KEPT_OIDC_AUTO_CREATE: '0' });
     await h.submit(first, account, 410);
-    await h.api('/settings/registration', { selfRegistrationEnabled: true }, 'PATCH');
+    await h.fixture.restart({ KEPT_OIDC_AUTO_CREATE: '1' });
     const firstToken = first.pathname.split('/').at(-1);
     await h.fixture.sql('UPDATE oidc_registrations SET expiresAt = ? WHERE tokenHash = ?', ['2000-01-01T00:00:00.000Z', createHash('sha256').update(firstToken).digest('hex')]);
     await h.submit(first, account, 410);

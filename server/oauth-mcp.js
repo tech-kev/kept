@@ -139,9 +139,13 @@ async function initOAuthTables({ run, all }) {
   await run('CREATE INDEX IF NOT EXISTS idx_oidc_identities_user_issuer ON oidc_identities(userId, issuer)');
   await run(`CREATE TABLE IF NOT EXISTS oidc_login_codes (
     codeHash TEXT PRIMARY KEY, userId INTEGER NOT NULL, createdAt TEXT NOT NULL,
-    expiresAt TEXT NOT NULL, usedAt TEXT,
+    expiresAt TEXT NOT NULL, usedAt TEXT, mfa INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY(userId) REFERENCES users(id) ON DELETE CASCADE
   )`);
+  // Fork tech-kev (SOF-29): remembers whether the provider reported MFA (amr).
+  if (!(await all('PRAGMA table_info(oidc_login_codes)')).some(column => column.name === 'mfa')) {
+    await run('ALTER TABLE oidc_login_codes ADD COLUMN mfa INTEGER NOT NULL DEFAULT 0');
+  }
   await run(`CREATE TABLE IF NOT EXISTS oidc_registrations (
     tokenHash TEXT PRIMARY KEY, issuer TEXT NOT NULL, clientId TEXT NOT NULL, subject TEXT NOT NULL,
     email TEXT, displayName TEXT, username TEXT, returnUrl TEXT, oauthRequest TEXT,
@@ -179,15 +183,43 @@ function oauthTokenCanCallApi(access, req) {
     && req.header(MCP_INTERNAL_HEADER) === MCP_INTERNAL_SECRET;
 }
 
+function envFlag(name, fallback) {
+  const value = String(process.env[name] ?? '').trim().toLowerCase();
+  if (['1', 'true', 'yes', 'on'].includes(value)) return true;
+  if (['0', 'false', 'no', 'off'].includes(value)) return false;
+  return fallback;
+}
+
 function oidcSettings() {
   const issuer = String(process.env.KEPT_OIDC_ISSUER || '').trim();
   const clientId = String(process.env.KEPT_OIDC_CLIENT_ID || '').trim();
+  // Fork tech-kev (SOF-29): hardening for Authentik, see README "Sign in with Authentik".
+  const allowedGroups = String(process.env.KEPT_OIDC_ALLOWED_GROUPS || '').split(',').map(group => group.trim()).filter(Boolean);
   return {
-    enabled: !!(issuer && clientId), issuer, clientId,
+    // KEPT_OIDC_ENABLED=false switches a configured provider off; unset keeps "on when configured".
+    enabled: envFlag('KEPT_OIDC_ENABLED', true) && !!(issuer && clientId), issuer, clientId,
     clientSecret: secretValue('KEPT_OIDC_CLIENT_SECRET'),
     name: String(process.env.KEPT_OIDC_NAME || 'Single sign-on').trim() || 'Single sign-on',
-    scopes: String(process.env.KEPT_OIDC_SCOPES || 'openid profile email').trim()
+    buttonLabel: String(process.env.KEPT_OIDC_BUTTON_LABEL || '').trim(),
+    scopes: String(process.env.KEPT_OIDC_SCOPES || 'openid profile email').trim(),
+    allowedGroups,
+    // Creating accounts through OIDC is off by default and needs a group check.
+    autoCreate: envFlag('KEPT_OIDC_AUTO_CREATE', false) && allowedGroups.length > 0,
+    // Skip Kept's own 2FA only when the provider reports MFA in the amr claim.
+    trustMfa: envFlag('KEPT_OIDC_TRUST_MFA', true)
   };
+}
+
+function oidcGroupAllowed(settings, claims) {
+  if (!settings.allowedGroups.length) return true;
+  const groups = Array.isArray(claims?.groups) ? claims.groups.map(String) : [];
+  return settings.allowedGroups.some(group => groups.includes(group));
+}
+
+function warnOidcConfiguration() {
+  if (envFlag('KEPT_OIDC_AUTO_CREATE', false) && !oidcSettings().allowedGroups.length) {
+    console.warn('[oidc] KEPT_OIDC_AUTO_CREATE is ignored: it requires KEPT_OIDC_ALLOWED_GROUPS.');
+  }
 }
 
 function passwordLoginDisabled() {
@@ -202,11 +234,12 @@ function requirePasswordLoginEnabled(_req, res, next) {
 }
 
 async function validateOidcOnlyConfiguration({ get }) {
+  warnOidcConfiguration();
   if (!passwordLoginDisabled()) return;
   const settings = oidcSettings();
   const help = 'Remove KEPT_DISABLE_PASSWORD_LOGIN, finish OIDC setup and link an enabled administrator, then enable it and restart.';
   if (!settings.enabled || !String(process.env.BASE_URL || '').trim()) {
-    throw new Error(`KEPT_DISABLE_PASSWORD_LOGIN requires BASE_URL, KEPT_OIDC_ISSUER and KEPT_OIDC_CLIENT_ID. ${help}`);
+    throw new Error(`KEPT_DISABLE_PASSWORD_LOGIN requires BASE_URL, KEPT_OIDC_ISSUER and KEPT_OIDC_CLIENT_ID (and KEPT_OIDC_ENABLED not set to false). ${help}`);
   }
   try {
     const issuer = new URL(settings.issuer), base = new URL(process.env.BASE_URL);
@@ -242,6 +275,7 @@ function oidcReturnTarget(flow, params) {
   return target.toString();
 }
 
+const OIDC_TIMEOUT_SECONDS = Number(process.env.KEPT_OIDC_TIMEOUT_SECONDS) > 0 ? Number(process.env.KEPT_OIDC_TIMEOUT_SECONDS) : 10;
 let oidcModulePromise;
 let oidcConfigPromise;
 async function oidcClient(settings) {
@@ -249,11 +283,13 @@ async function oidcClient(settings) {
   const client = await oidcModulePromise;
   const issuerUrl = new URL(settings.issuer);
   const isLoopback = issuerUrl.hostname === 'localhost' || issuerUrl.hostname === '127.0.0.1' || issuerUrl.hostname === '::1';
+  // Fork tech-kev (SOF-29): give up on an unreachable provider after 10 s (default 30 s)
+  // and accept 60 s of clock skew on exp/iat (default 30 s).
   oidcConfigPromise ||= client.discovery(
     issuerUrl, settings.clientId,
-    settings.clientSecret || undefined,
+    { ...(settings.clientSecret ? { client_secret: settings.clientSecret } : {}), [client.clockTolerance]: 60 },
     undefined,
-    isLoopback ? { execute: [client.allowInsecureRequests] } : undefined
+    { timeout: OIDC_TIMEOUT_SECONDS, ...(isLoopback ? { execute: [client.allowInsecureRequests] } : {}) }
   ).catch(error => {
     // Fork tech-kev (SOF-139): don't cache a failed discovery (e.g. the provider
     // was unreachable while Kept started); retry it on the next sign-in.
@@ -273,7 +309,7 @@ function describeOidcError(error) {
 
 function mountOAuthAndMcpRoutes(app, dependencies) {
   const { get, all, run, asyncRoute, requireAuth, createSession, browserSessions, oauthRegistrationLimiter, oauthTokenLimiter, internalBaseUrl,
-    createUser, getAppSetting, withDatabaseTransaction, registerLimiter, oauthAuthorizationLimiter = (_req, _res, next) => next(),
+    createUser, getAppSetting, withDatabaseTransaction, registerLimiter, verifySecondFactor, oauthAuthorizationLimiter = (_req, _res, next) => next(),
     resolveClient = createClientMetadataResolver() } = dependencies;
   const urlencoded = express.urlencoded({ extended: false, limit: '32kb' });
 
@@ -478,7 +514,8 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
   app.get('/api/auth/oidc/config', (_req, res) => {
     const settings = oidcSettings();
     res.set('Cache-Control', 'no-store');
-    res.json({ enabled: settings.enabled, name: settings.name, passwordLoginEnabled: !passwordLoginDisabled() });
+    res.json({ enabled: settings.enabled, name: settings.name, passwordLoginEnabled: !passwordLoginDisabled(),
+      buttonLabel: settings.enabled ? settings.buttonLabel : '', registrationEnabled: settings.enabled && settings.autoCreate });
   });
 
   function oidcErrorTarget(flow, error) {
@@ -490,9 +527,9 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
     return res.redirect(oidcErrorTarget(flow, error));
   }
 
-  async function oidcLoginTarget(user, flow) {
+  async function oidcLoginTarget(user, flow, { mfa = false } = {}) {
     const loginCode = randomToken('kept_login_');
-    await run('INSERT INTO oidc_login_codes (codeHash, userId, createdAt, expiresAt) VALUES (?, ?, ?, ?)', [sha256(loginCode), user.id, new Date().toISOString(), addSeconds(60)]);
+    await run('INSERT INTO oidc_login_codes (codeHash, userId, createdAt, expiresAt, mfa) VALUES (?, ?, ?, ?, ?)', [sha256(loginCode), user.id, new Date().toISOString(), addSeconds(60), mfa ? 1 : 0]);
     const params = { oidc_code: loginCode };
     if (flow.oauthRequest) params.oauth_request = flow.oauthRequest;
     return oidcReturnTarget(flow, params) || `/login?${new URLSearchParams(params)}`;
@@ -504,7 +541,9 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
 
   async function pendingRegistration(token) {
     const settings = oidcSettings();
-    if (!settings.enabled || await getAppSetting('selfRegistrationEnabled', 'false') !== 'true') return null;
+    // Fork tech-kev (SOF-29): KEPT_OIDC_AUTO_CREATE (with a group check) replaces the
+    // self-registration setting for OIDC; password self-registration is unaffected.
+    if (!settings.enabled || !settings.autoCreate) return null;
     return get(`SELECT * FROM oidc_registrations WHERE tokenHash = ? AND issuer = ? AND clientId = ? AND usedAt IS NULL AND expiresAt > ?`,
       [sha256(token), settings.issuer, settings.clientId, new Date().toISOString()]);
   }
@@ -597,13 +636,23 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
     }).toString();
   }
 
+  // Fork tech-kev (SOF-29): an unreachable provider ends on the login page (or in the
+  // app) with a readable error instead of a JSON 500; password sign-in keeps working.
+  async function authorizationUrlOrUnavailable(req, options) {
+    try {
+      return { url: await createOidcAuthorizationUrl(req, options) };
+    } catch (error) {
+      console.warn(`[oidc] Provider unavailable: ${describeOidcError(error)}`);
+      return { unavailable: true };
+    }
+  }
+
   app.get('/api/auth/oidc/start', asyncRoute(async (req, res) => {
-    const target = await createOidcAuthorizationUrl(req, {
-      oauthRequest: String(req.query.oauth_request || ''),
-      returnUrl: String(req.query.return_url || '')
-    });
-    if (!target) return res.status(404).json({ error: 'OIDC sign-in is not configured.' });
-    res.redirect(target);
+    const options = { oauthRequest: String(req.query.oauth_request || ''), returnUrl: String(req.query.return_url || '') };
+    const target = await authorizationUrlOrUnavailable(req, options);
+    if (target.unavailable) return res.redirect(oidcErrorTarget({ ...options, returnUrl: validOidcReturnUrl(options.returnUrl) }, 'provider_unavailable'));
+    if (!target.url) return res.status(404).json({ error: 'OIDC sign-in is not configured.' });
+    res.redirect(target.url);
   }));
 
   app.get('/api/auth/oidc/link/status', requireAuth, asyncRoute(async (req, res) => {
@@ -630,8 +679,9 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
     if (!settings.enabled) return res.status(404).json({ error: 'OIDC sign-in is not configured.' });
     const existing = await get('SELECT subject FROM oidc_identities WHERE issuer = ? AND userId = ?', [settings.issuer, req.user.id]);
     if (existing) return res.status(409).json({ error: `${settings.name} is already connected to this account.` });
-    const url = await createOidcAuthorizationUrl(req, { linkUserId: req.user.id, returnUrl: String(req.body?.return_url || '') });
-    res.json({ url });
+    const target = await authorizationUrlOrUnavailable(req, { linkUserId: req.user.id, returnUrl: String(req.body?.return_url || '') });
+    if (target.unavailable) return res.status(503).json({ code: 'OIDC_PROVIDER_UNAVAILABLE', error: `${settings.name} is not reachable right now. Please try again later.` });
+    res.json({ url: target.url });
   }));
 
   app.delete('/api/auth/oidc/link', requireAuth, asyncRoute(async (req, res) => {
@@ -715,6 +765,10 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
       return oidcFailureTarget(req, flow, 'token_exchange_failed', describeOidcError(error));
     }
     if (!claims?.sub) return oidcFailureTarget(req, flow, 'missing_identity', 'the ID token has no sub claim');
+    if (!oidcGroupAllowed(settings, claims)) {
+      return oidcFailureTarget(req, flow, 'group_denied', `none of KEPT_OIDC_ALLOWED_GROUPS is in the groups claim (${Array.isArray(claims.groups) ? claims.groups.length : 'no'} groups)`);
+    }
+    const mfa = Array.isArray(claims.amr) && claims.amr.includes('mfa');
     const email = String(claims.email || '').trim().toLowerCase();
     if (flow.linkUserId) {
       const targetUser = await get('SELECT * FROM users WHERE id = ? AND enabled = 1', [flow.linkUserId]);
@@ -734,7 +788,7 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
     }
     const identity = await get('SELECT users.* FROM oidc_identities JOIN users ON users.id = oidc_identities.userId WHERE issuer = ? AND subject = ?', [settings.issuer, claims.sub]);
     if (!identity) {
-      if (await getAppSetting('selfRegistrationEnabled', 'false') !== 'true') return oidcFailureTarget(req, flow, 'no_account', 'no Kept account is linked to this provider identity');
+      if (!settings.autoCreate) return oidcFailureTarget(req, flow, 'no_account', 'no Kept account is linked to this provider identity');
       const token = randomToken('kept_signup_'), now = new Date().toISOString();
       await run('DELETE FROM oidc_registrations WHERE expiresAt <= ? OR usedAt IS NOT NULL', [now]);
       await run(`INSERT INTO oidc_registrations(tokenHash,issuer,clientId,subject,email,displayName,username,returnUrl,oauthRequest,createdAt,expiresAt)
@@ -743,7 +797,7 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
       return `/api/auth/oidc/register/${token}`;
     }
     if (!identity.enabled) return oidcFailureTarget(req, flow, 'account_unavailable');
-    return oidcLoginTarget(identity, flow);
+    return oidcLoginTarget(identity, flow, { mfa });
   }
 
   const exchangeOidc = asyncRoute(async (req, res) => {
@@ -760,6 +814,13 @@ document.getElementById('approve').onclick=async()=>{const button=document.getEl
     if (!user) {
       console.warn(`[oidc] Code exchange failed: account ${record.userId} is disabled [${client}]`);
       return res.status(403).json({ error: 'This Kept account is not enabled.' });
+    }
+    // Fork tech-kev (SOF-29): Kept's own 2FA still applies unless the provider reported
+    // MFA (amr contains "mfa") and KEPT_OIDC_TRUST_MFA is on. The code stays valid
+    // until it expires, so the client can repeat the exchange with totpToken.
+    if (user.totpEnabled && !(record.mfa && oidcSettings().trustMfa)) {
+      const failure = await verifySecondFactor(user, req.body?.totpToken);
+      if (failure) return res.status(failure.status).json(failure.body);
     }
     const result = await run('UPDATE oidc_login_codes SET usedAt = ? WHERE codeHash = ? AND usedAt IS NULL', [new Date().toISOString(), codeHash]);
     if (!result.changes) {

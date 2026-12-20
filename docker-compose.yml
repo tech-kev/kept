@@ -38,12 +38,20 @@ services:
       # - KEPT_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret
       # - KEPT_OIDC_NAME=Single sign-on
       # - KEPT_OIDC_SCOPES=openid profile email
+      # Fork tech-kev: see README "Sign in with Authentik".
+      # - KEPT_OIDC_ENABLED=true
+      # - KEPT_OIDC_BUTTON_LABEL=
+      # - KEPT_OIDC_ALLOWED_GROUPS=
+      # - KEPT_OIDC_AUTO_CREATE=false
+      # - KEPT_OIDC_TRUST_MFA=true
+      # - KEPT_OIDC_TIMEOUT_SECONDS=10
       # Optional: require SSO after configuring OIDC and linking/testing all
       # users, including an enabled administrator. See docs/oidc.md for recovery.
       # - KEPT_DISABLE_PASSWORD_LOGIN=1
-      # Existing users connect their provider account from Settings. New users
-      # can register through OIDC if self-registration is enabled. Accounts are
-      # never linked by matching email addresses.
+      # Existing users connect their provider account from Settings, or an admin
+      # links them: docker exec kept-app node server/cli.js link-oidc <user> <sub>.
+      # New users can register through OIDC only with KEPT_OIDC_AUTO_CREATE=true
+      # and KEPT_OIDC_ALLOWED_GROUPS. Accounts are never linked by email.
 
       # Allow restoring a SQLite backup via /api/setup/restore. This should really only be enabled when you actually need it
       # (lost access to account/forgotten password/failed TOTP, etc.), 

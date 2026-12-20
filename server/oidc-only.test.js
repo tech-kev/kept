@@ -38,7 +38,7 @@ test('OIDC-only setup checks, password/session bypass prevention, login UI and r
     await assert.rejects(fixture.restart(), /requires an enabled administrator linked/);
     env.KEPT_OIDC_ISSUER = 'https://identity.example';
     await fixture.restart(); // No live provider is required for startup or policy checks.
-    assert.deepEqual(await request('/auth/oidc/config'), { enabled: true, name: 'Test Identity', passwordLoginEnabled: false });
+    assert.deepEqual(await request('/auth/oidc/config'), { enabled: true, name: 'Test Identity', passwordLoginEnabled: false, buttonLabel: '', registrationEnabled: false });
     assert.ok((await request('/users')).some(account => account.id === user.id), 'existing authenticated sessions are retained');
     for (const path of ['/auth/login', '/auth/browser/login']) {
       for (const password of [credentials.password, 'wrong-password']) {
@@ -69,7 +69,7 @@ test('OIDC-only setup checks, password/session bypass prevention, login UI and r
     await page.goto(fixture.origin + '/login?oidc_error=no_account&oauth_request=pending-app');
     await page.getByRole('button', { name: 'Continue with Test Identity', exact: true }).waitFor();
     assert.equal(await page.locator('input[name="password"], input[name="username"], input[name="totpToken"], a[href="/register"]').count(), 0);
-    await page.getByText('Your identity provider account is not linked to an enabled Kept user.', { exact: true }).waitFor();
+    await page.getByText('No Kept account is linked to this Test Identity sign-in. Please contact your administrator.', { exact: true }).waitFor();
     assert.equal(new URL(page.url()).pathname, '/login', 'OIDC errors stay on a retryable page instead of redirecting');
     let failConfig = true;
     await page.route('**/api/auth/oidc/config', route => failConfig ? route.abort() : route.continue());

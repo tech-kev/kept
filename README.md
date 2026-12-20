@@ -348,11 +348,61 @@ Custom headers do not apply to realtime WebSocket connections. Realtime presence
 
 #### OpenID Connect single sign-on
 
-Kept can use an OpenID Connect provider for optional single sign-on. Username/password login stays available by default. Set `BASE_URL`, `KEPT_OIDC_ISSUER`, and `KEPT_OIDC_CLIENT_ID`; confidential clients should also set `KEPT_OIDC_CLIENT_SECRET`. Existing users can choose **Connect SSO account** in Settings. If self-registration is enabled, new users can sign in with the provider and finish creating their Kept account, subject to the existing approval setting. Kept never links accounts by matching email addresses.
+Kept can use an OpenID Connect provider for optional single sign-on. Username/password login stays available by default. Set `BASE_URL`, `KEPT_OIDC_ISSUER`, and `KEPT_OIDC_CLIENT_ID`; confidential clients should also set `KEPT_OIDC_CLIENT_SECRET`. Existing users can choose **Connect SSO account** in Settings, or an administrator links them in advance with `node server/cli.js link-oidc <username> <sub>`. Creating accounts through OIDC is off by default; with `KEPT_OIDC_AUTO_CREATE=true` and `KEPT_OIDC_ALLOWED_GROUPS` set, new users in an allowed group can sign in with the provider and finish creating a regular Kept account, subject to the existing approval setting. Kept never links accounts by matching email addresses.
 
-After linking and testing SSO for your existing users, including an administrator, you can require SSO with `KEPT_DISABLE_PASSWORD_LOGIN=1`. New users can still register through OIDC when self-registration is enabled; email invitations are paused. See the [OIDC setup guide](docs/oidc.md#require-single-sign-on) for setup and recovery instructions.
+After linking and testing SSO for your existing users, including an administrator, you can require SSO with `KEPT_DISABLE_PASSWORD_LOGIN=1`. New users can still register through OIDC when `KEPT_OIDC_AUTO_CREATE` is enabled; email invitations are paused. See the [OIDC setup guide](docs/oidc.md#require-single-sign-on) for setup and recovery instructions.
 
 The callback URL to register with your identity provider is `https://your-kept.example/api/auth/oidc/callback`. OIDC sign-in is an additional authentication path, not a replacement for Kept's own authorization rules. See the [OIDC setup guide](docs/oidc.md) for configuration and account-linking details.
+
+#### Sign in with Authentik (this fork)
+
+This fork hardens OIDC for a self-hosted [Authentik](https://goauthentik.io/) (`https://auth.techkev.de`, application slug `keep`). The rules: accounts are matched only by `(issuer, sub)`, never by email; nothing is created automatically; password sign-in stays available; an Authentik outage never takes Kept down.
+
+<p align="center">
+  <img src="screenshots/web-login-sso.png" width="420" alt="Kept sign-in page with the Authentik button above the password form">
+</p>
+
+**Settings.** Kept keeps its `KEPT_OIDC_*` names. The second column maps them to the generic names used across the other self-hosted apps.
+
+| Variable | Generic name | Default | Purpose |
+|---|---|---|---|
+| `KEPT_OIDC_ENABLED` | `OIDC_ENABLED` | on when issuer and client ID are set | `false` switches SSO off (no button, no routes) without removing the configuration |
+| `KEPT_OIDC_ISSUER` | `OIDC_ISSUER` | – | `https://auth.techkev.de/application/o/keep/` (with trailing slash, exactly as in the discovery document) |
+| `KEPT_OIDC_CLIENT_ID` | `OIDC_CLIENT_ID` | – | from Authentik |
+| `KEPT_OIDC_CLIENT_SECRET` / `KEPT_OIDC_CLIENT_SECRET_FILE` | `OIDC_CLIENT_SECRET(_FILE)` | – | confidential client; the `_FILE` variant reads a Docker secret |
+| `KEPT_OIDC_SCOPES` | `OIDC_SCOPES` | `openid profile email` | Authentik's `profile` scope also returns `groups` |
+| `KEPT_OIDC_NAME` | – | `Single sign-on` | provider name in buttons and messages, e.g. `Authentik` |
+| `KEPT_OIDC_BUTTON_LABEL` | `OIDC_BUTTON_LABEL` | `Continue with <name>` (translated) | replaces the whole button text, e.g. `Mit Authentik anmelden` |
+| `KEPT_OIDC_AUTO_CREATE` | `OIDC_AUTO_CREATE` | `false` | create accounts through OIDC; only together with `KEPT_OIDC_ALLOWED_GROUPS`, always as a regular user |
+| `KEPT_OIDC_ALLOWED_GROUPS` | `OIDC_ALLOWED_GROUPS` | empty | comma-separated; if set, sign-in, linking and registration require one of these groups in the `groups` claim |
+| `KEPT_OIDC_TRUST_MFA` | – | `true` | skip Kept's own 2FA after SSO only if the ID token's `amr` contains `mfa`; `false` always asks for Kept's code |
+| `KEPT_OIDC_TIMEOUT_SECONDS` | – | `10` | how long to wait for Authentik |
+| `KEPT_DISABLE_PASSWORD_LOGIN` | `OIDC_ONLY` | off | require SSO (see recovery below) |
+| `BASE_URL` | `APP_BASE_URL` | – | `https://keep.techkev.de`; builds the exact redirect URI behind the reverse proxy |
+| – | `OIDC_RP_LOGOUT` | – | not implemented: signing out of Kept never signs out of Authentik |
+
+**Routes.** Callback (register as the only, strict redirect URI): `https://keep.techkev.de/api/auth/oidc/callback`. Sign-in starts at `/api/auth/oidc/start` (generic name `/auth/oidc/login`); the paths keep Kept's existing `/api` prefix.
+
+**What Kept checks.** Authorization code flow with PKCE (S256), `state` and `nonce` via `openid-client`; the ID token's signature (JWKS, key rotation), `iss`, `aud`, `exp`/`iat` (60 s tolerance) and `nonce`. A successful SSO sign-in ends in Kept's own session (HttpOnly cookie, `SameSite=Lax`, new session ID); Authentik's tokens are neither stored nor sent to the browser. Email, display name and role in Kept are never overwritten from the token.
+
+**Linking existing accounts.** Unknown `sub` values get *"No Kept account is linked to this Authentik sign-in. Please contact your administrator."* Link accounts in one of two ways:
+
+- Ahead of time, without anyone signing in (the `sub` is the user's hashed ID in Authentik, 64 hex characters):
+
+  ```bash
+  docker exec kept-app node server/cli.js link-oidc <username> <sub>
+  docker exec kept-app node server/cli.js unlink-oidc <username>
+  docker exec kept-app node server/cli.js list-oidc
+  ```
+
+  The issuer comes from `KEPT_OIDC_ISSUER` (override with `--issuer <url>`). Started as root, the command switches to the owner of the database file.
+- Signed in with the password: **Settings → Security → Connect SSO account**.
+
+**Authentik unavailable.** Kept starts without contacting Authentik and loads discovery and keys lazily (a failed attempt is retried on the next sign-in). Password sign-in keeps working; the SSO button leads back to the sign-in page with *"Authentik is not reachable right now. Please try again later."* Family members without a Kept password wait until Authentik is back.
+
+**Emergency access.** The local administrator account keeps its password (stored in Vaultwarden) and can always sign in while `KEPT_DISABLE_PASSWORD_LOGIN` is unset, which is the default. If SSO-only mode is enabled and Authentik fails, remove `KEPT_DISABLE_PASSWORD_LOGIN` (or set it to `0`) in the stack environment and redeploy; passwords work again immediately. Kept's own 2FA still applies to password sign-in.
+
+**Android app, browser extension, MCP.** The Android app never embeds a client secret and never shows the login in a WebView: it opens `/api/auth/oidc/start?return_url=kept://auth/oidc` in a Custom Tab (system browser if none is available, so passkeys work), the server runs the flow with its confidential client and returns to `kept://auth/oidc` with a single-use code valid for 60 seconds, which the app exchanges for its Kept session. Account linking from the app's settings opens in a Custom Tab too. One client in Authentik covers web and app. The browser extension, API tokens, remote MCP (Kept's own OAuth server, whose sign-in page offers SSO as well) and existing sessions are unaffected.
 
 
 
@@ -407,6 +457,7 @@ Useful environment variables are documented in `docker-compose.yml`. The common 
 - `KEPT_OIDC_NAME`: label shown on the sign-in button. Defaults to `Single sign-on`.
 - `KEPT_OIDC_SCOPES`: scopes requested from the provider. Defaults to `openid profile email`.
 - `KEPT_DISABLE_PASSWORD_LOGIN`: set to `1` to require configured OIDC sign-in after linking an enabled administrator and your users. Off by default.
+- `KEPT_OIDC_ENABLED`, `KEPT_OIDC_BUTTON_LABEL`, `KEPT_OIDC_AUTO_CREATE`, `KEPT_OIDC_ALLOWED_GROUPS`, `KEPT_OIDC_TRUST_MFA`, `KEPT_OIDC_TIMEOUT_SECONDS`: OIDC hardening of this fork, see [Sign in with Authentik](#sign-in-with-authentik-this-fork).
 - `KEPT_SESSION_TTL_DAYS`: login session lifetime. Defaults to 30 days.
 - `KEPT_CORS_ALLOW_ALL` / `KEPT_CORS_ORIGINS`: CORS behavior for remote clients and native shells. Native app WebView origins are allowed automatically when using `KEPT_CORS_ORIGINS`.
 - `KEPT_CALDAV_ALLOWED_PRIVATE_ORIGINS`: optional comma-separated origins for trusted CalDAV services on private networks, for example `http://calendar:5232,https://calendar.home:8443`.
