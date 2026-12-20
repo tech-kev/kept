@@ -67,6 +67,9 @@ export interface OidcConfig {
   enabled: boolean
   name: string
   passwordLoginEnabled?: boolean
+  // Fork tech-kev (SOF-29): KEPT_OIDC_BUTTON_LABEL and KEPT_OIDC_AUTO_CREATE.
+  buttonLabel?: string
+  registrationEnabled?: boolean
 }
 
 export interface OidcLinkStatus {
@@ -530,10 +533,11 @@ export class AuthService implements OnDestroy {
     window.location.assign(`${this.apiUrl}/auth/oidc/start${query}`);
   }
 
-  async exchangeOidcCode(code: string) {
+  async exchangeOidcCode(code: string, totpToken?: string) {
     if (this.usesBrowserSession) await this.refreshBrowserSession();
     const route = this.usesBrowserSession ? 'browser/oidc/exchange' : 'oidc/exchange';
-    const result = await firstValueFrom(this.http.post<LoginResponse>(`${this.apiUrl}/auth/${route}`, { code }, { headers: this.authHeaders() }));
+    const body = totpToken ? { code, totpToken } : { code };
+    const result = await firstValueFrom(this.http.post<LoginResponse>(`${this.apiUrl}/auth/${route}`, body, { headers: this.authHeaders() }));
     this.storeLoginResult(result);
   }
 

@@ -12,7 +12,7 @@
 
     @if (oidcEnabled && !loadingSignInOptions && !signInOptionsUnavailable) {
       <button type="button" class="sso-button" (click)="signInWithOidc()" [disabled]="isSigningIn">
-        {{ 'login.continue_with_value0' | translate: { value0: (oidcName) } }}
+        {{ oidcButtonLabel || ('login.continue_with_value0' | translate: { value0: (oidcName) }) }}
       </button>
       @if (passwordLoginEnabled) {
         <div class="auth-divider"><span>{{ 'settings.or' | translate }}</span></div>
@@ -35,7 +35,7 @@
     @if (error) {
       <div class="error" role="alert">{{(error) | uiText}}</div>
     }
-    @if (!loadingSignInOptions && !signInOptionsUnavailable && passwordLoginEnabled) {
+    @if (!loadingSignInOptions && !signInOptionsUnavailable && (passwordLoginEnabled || pendingOidcCode)) {
     <form (ngSubmit)="submit()" #loginForm="ngForm" class="auth-form">
       @if (!requires2FA) {
         <label>
@@ -62,7 +62,7 @@
       <div class="footer-tagline">
         {{ 'login.don_t_have_an_account' | translate }} <a routerLink="/register" style="color: #fbbc04;">{{ 'login.create_one' | translate }}</a>
       </div>
-    } @else if (registrationEnabled && oidcEnabled && !loadingSignInOptions && !signInOptionsUnavailable) {
+    } @else if (oidcRegistrationEnabled && oidcEnabled && !loadingSignInOptions && !signInOptionsUnavailable) {
       <div class="footer-tagline">{{ 'login.new_here_continue_with_value0_to_create_your_account' | translate: { value0: (oidcName) } }}</div>
     } @else {
       <div class="footer-tagline">{{ 'login.kept_self_hosted_sticky_notes' | translate }}</div>

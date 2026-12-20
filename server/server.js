@@ -4241,7 +4241,7 @@ app.post('/api/auth/browser/adopt', browserSessions.protect, requireAuth, asyncR
 
 mountOAuthAndMcpRoutes(app, {
   get, all, run, asyncRoute, requireAuth, createSession, browserSessions,
-  createUser, getAppSetting, withDatabaseTransaction, registerLimiter,
+  createUser, getAppSetting, withDatabaseTransaction, registerLimiter, verifySecondFactor,
   oauthRegistrationLimiter, oauthAuthorizationLimiter, oauthTokenLimiter,
   // Remote MCP calls Kept's own API over a local port; there is none on a pipe or socket.
   internalBaseUrl: listenTarget.path ? null : `http://127.0.0.1:${port}`
@@ -4370,42 +4370,50 @@ const login = asyncRoute(async (req, res) => {
   }
 
   if (user.totpEnabled) {
-    const lockedFor = checkTotpLock(user.id);
-    if (lockedFor > 0) {
-      return res.status(429).json({ error: `Too many invalid 2FA attempts. Try again in ${Math.ceil(lockedFor / 60)} minutes.` });
-    }
-
-    const token = String(req.body.totpToken || '').trim();
-    if (!token) {
-      return res.status(401).json({ error: '2FA required', requires2FA: true });
-    }
-
-    let isValid = false;
-    // Check if it's a standard 6-digit TOTP
-    if (token.length === 6) {
-      isValid = verifyTotpToken(token, user.totpSecret);
-    } else if (token.length === 8 && user.totpBackupCodes) {
-      // Check backup codes
-      let backupCodes = [];
-      try { backupCodes = JSON.parse(user.totpBackupCodes); } catch {}
-      const codeIndex = backupCodes.indexOf(token.toUpperCase());
-      if (codeIndex > -1) {
-        isValid = true;
-        backupCodes.splice(codeIndex, 1);
-        await run('UPDATE users SET totpBackupCodes = ? WHERE id = ?', [JSON.stringify(backupCodes), user.id]);
-      }
-    }
-
-    if (!isValid) {
-      recordTotpFailure(user.id);
-      return res.status(401).json({ error: 'Invalid 2FA code or backup code.' });
-    }
-    clearTotpFailures(user.id);
+    const failure = await verifySecondFactor(user, req.body.totpToken);
+    if (failure) return res.status(failure.status).json(failure.body);
   }
 
   if (req.path === '/api/auth/browser/login') return browserSessions.finishLogin(req, res, user);
   res.json(await createSession(user));
 });
+
+// Fork tech-kev (SOF-29): shared by password sign-in and the OIDC code exchange.
+// Returns null when the TOTP or backup code is valid, otherwise the error response.
+async function verifySecondFactor(user, rawToken) {
+  const lockedFor = checkTotpLock(user.id);
+  if (lockedFor > 0) {
+    return { status: 429, body: { error: `Too many invalid 2FA attempts. Try again in ${Math.ceil(lockedFor / 60)} minutes.` } };
+  }
+
+  const token = String(rawToken || '').trim();
+  if (!token) {
+    return { status: 401, body: { error: '2FA required', requires2FA: true } };
+  }
+
+  let isValid = false;
+  // Check if it's a standard 6-digit TOTP
+  if (token.length === 6) {
+    isValid = verifyTotpToken(token, user.totpSecret);
+  } else if (token.length === 8 && user.totpBackupCodes) {
+    // Check backup codes
+    let backupCodes = [];
+    try { backupCodes = JSON.parse(user.totpBackupCodes); } catch {}
+    const codeIndex = backupCodes.indexOf(token.toUpperCase());
+    if (codeIndex > -1) {
+      isValid = true;
+      backupCodes.splice(codeIndex, 1);
+      await run('UPDATE users SET totpBackupCodes = ? WHERE id = ?', [JSON.stringify(backupCodes), user.id]);
+    }
+  }
+
+  if (!isValid) {
+    recordTotpFailure(user.id);
+    return { status: 401, body: { error: 'Invalid 2FA code or backup code.' } };
+  }
+  clearTotpFailures(user.id);
+  return null;
+}
 app.post('/api/auth/login', loginLimiter, requirePasswordLoginEnabled, login);
 app.post('/api/auth/browser/login', loginLimiter, requirePasswordLoginEnabled, browserSessions.protect, login);
 

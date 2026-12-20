@@ -485,7 +485,10 @@ export class SettingsComponent implements OnInit, OnDestroy {
       const result = await this.authService.startOidcLink();
       window.location.assign(result.url);
     } catch (e: any) {
-      this.error = e?.error?.error || 'Could not start the single sign-on connection.';
+      // Fork tech-kev (SOF-29): the provider is down; password sign-in keeps working.
+      this.error = e?.error?.code === 'OIDC_PROVIDER_UNAVAILABLE'
+        ? uiText('login.value0_is_not_reachable_right_now_please_try_again_later', { value0: this.oidcLinkStatus?.providerName || 'Single sign-on' })
+        : e?.error?.error || 'Could not start the single sign-on connection.';
       this.isStartingOidcLink = false;
     }
   }

@@ -7,6 +7,7 @@ import android.webkit.WebView
 import com.getcapacitor.Bridge
 import com.getcapacitor.BridgeWebViewClient
 import de.techkev.kept.notifications.DebugLog
+import de.techkev.kept.server.SsoBrowser
 import java.io.ByteArrayInputStream
 
 /**
@@ -31,6 +32,16 @@ class KeptWebViewClient(bridge: Bridge) : BridgeWebViewClient(bridge) {
             val chain = ClientCertificates.chain(context, alias)
             if (key != null && chain != null) request.proceed(key, chain) else request.ignore()
         }.start()
+    }
+
+    // SOF-29: SSO-Anmeldung und -Verknüpfung aus dem Frontend im Custom Tab öffnen
+    // (Capacitor würde sie sonst an den Standardbrowser weiterreichen).
+    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        if (request.isForMainFrame && SsoBrowser.isSsoUrl(request.url)) {
+            SsoBrowser.open(view.context, request.url)
+            return true
+        }
+        return super.shouldOverrideUrlLoading(view, request)
     }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {

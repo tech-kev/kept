@@ -20,6 +20,20 @@ services:
       # Leer bleibt sie wirkungslos: Kept prüft BASE_URL überall auf
       # Truthiness, ein leerer Wert verhält sich wie "nicht gesetzt".
       - BASE_URL=${KEPT_BASE_URL:-}
+      # Login über Authentik (SOF-29, README "Sign in with Authentik"). Werte
+      # übergibt deploy.sh als KEY=VALUE; leer heißt "nicht gesetzt", ohne
+      # Issuer und Client-ID bleibt SSO aus.
+      - KEPT_OIDC_ISSUER=${KEPT_OIDC_ISSUER:-}
+      - KEPT_OIDC_CLIENT_ID=${KEPT_OIDC_CLIENT_ID:-}
+      - KEPT_OIDC_CLIENT_SECRET=${KEPT_OIDC_CLIENT_SECRET:-}
+      - KEPT_OIDC_NAME=${KEPT_OIDC_NAME:-Authentik}
+      - KEPT_OIDC_BUTTON_LABEL=${KEPT_OIDC_BUTTON_LABEL:-}
+      - KEPT_OIDC_ENABLED=${KEPT_OIDC_ENABLED:-}
+      - KEPT_OIDC_ALLOWED_GROUPS=${KEPT_OIDC_ALLOWED_GROUPS:-}
+      - KEPT_OIDC_AUTO_CREATE=${KEPT_OIDC_AUTO_CREATE:-false}
+      - KEPT_OIDC_TRUST_MFA=${KEPT_OIDC_TRUST_MFA:-}
+      # Notweg: leer lassen bzw. entfernen, dann geht der Passwort-Login wieder.
+      - KEPT_DISABLE_PASSWORD_LOGIN=${KEPT_DISABLE_PASSWORD_LOGIN:-}
       # Bewusst kein KEPT_CORS_ALLOW_ALL: Die nativen Apps sind auch ohne
       # CORS-Option erlaubt (siehe Upstream-README).
     volumes:

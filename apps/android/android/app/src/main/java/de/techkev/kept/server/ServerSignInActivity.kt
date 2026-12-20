@@ -124,6 +124,8 @@ private fun CredentialsForm(
     var password by remember { mutableStateOf("") }
     var totp by remember { mutableStateOf("") }
     var needsTotp by remember { mutableStateOf(false) }
+    // SOF-29: SSO-Code, der noch auf den 2FA-Code des Kept-Kontos wartet.
+    var pendingOidcCode by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val oidcResult by NativeOidcRedirect.latest.collectAsState()
@@ -151,7 +153,9 @@ private fun CredentialsForm(
             is NativeOidcRedirect.Result.Code -> {
                 NativeOidcRedirect.consume()
                 busy = true
-                finish(ServerAuth.exchangeOidcCode(context, url, result.code))
+                val outcome = ServerAuth.exchangeOidcCode(context, url, result.code)
+                if (outcome == ServerAuth.Outcome.TwoFactorRequired) pendingOidcCode = result.code
+                finish(outcome)
             }
             is NativeOidcRedirect.Result.Error -> {
                 NativeOidcRedirect.consume()
@@ -164,12 +168,17 @@ private fun CredentialsForm(
     fun submit() {
         busy = true
         error = null
-        scope.launch { finish(ServerAuth.login(context, url, username.trim(), password, totp.takeIf { needsTotp })) }
+        val oidcCode = pendingOidcCode
+        scope.launch {
+            if (oidcCode == null) finish(ServerAuth.login(context, url, username.trim(), password, totp.takeIf { needsTotp }))
+            // Ist der Code abgelaufen (60 s), meldet der Server das; der SSO-Knopf beginnt neu.
+            else finish(ServerAuth.exchangeOidcCode(context, url, oidcCode, totp))
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(url, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        if (oidc.passwordLoginEnabled) {
+        if (oidc.passwordLoginEnabled && pendingOidcCode == null) {
             OutlinedTextField(
                 value = username,
                 onValueChange = { username = it; error = null },
@@ -190,26 +199,28 @@ private fun CredentialsForm(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { if (!busy) submit() })
             )
-            if (needsTotp) {
-                OutlinedTextField(
-                    value = totp,
-                    onValueChange = { totp = it.filter { c -> c.isLetterOrDigit() }.take(8); error = null },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = !busy,
-                    label = { Text(stringResource(R.string.signin_totp)) },
-                    supportingText = { Text(stringResource(R.string.signin_totp_hint)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { if (!busy) submit() })
-                )
-            }
+        }
+        if (needsTotp && (oidc.passwordLoginEnabled || pendingOidcCode != null)) {
+            OutlinedTextField(
+                value = totp,
+                onValueChange = { totp = it.filter { c -> c.isLetterOrDigit() }.take(8); error = null },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                enabled = !busy,
+                label = { Text(stringResource(R.string.signin_totp)) },
+                supportingText = { Text(stringResource(R.string.signin_totp_hint)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { if (!busy) submit() })
+            )
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         if (oidc.enabled) {
             OutlinedButton(
                 onClick = {
                     error = null
-                    context.startActivity(Intent(Intent.ACTION_VIEW, ServerAuth.oidcStartUri(url)))
+                    pendingOidcCode = null
+                    needsTotp = false
+                    SsoBrowser.open(context, ServerAuth.oidcStartUri(url))
                 },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
@@ -220,8 +231,9 @@ private fun CredentialsForm(
         SetupActions(
             primaryLabel = stringResource(R.string.signin_submit),
             busy = busy,
-            primaryEnabled = oidc.passwordLoginEnabled && username.isNotBlank() && password.isNotEmpty() &&
-                (!needsTotp || totp.length >= 6),
+            primaryEnabled = if (pendingOidcCode != null) totp.length >= 6
+                else oidc.passwordLoginEnabled && username.isNotBlank() && password.isNotEmpty() &&
+                    (!needsTotp || totp.length >= 6),
             onPrimary = ::submit,
             onCancel = onCancel
         )

@@ -37,6 +37,7 @@ Eigene Dateien des Forks:
 | `scripts/offline-start.test.cjs` | Tests zu SOF-86/87/91: Start mit großer lokaler Bibliothek, Speichern nach ID-Wechsel (`node --test scripts/offline-start.test.cjs`) |
 | `src/app/components/keep-reminder/` | Erinnerung wie Google Keep (SOF-106/110): „Später erinnern“ mit drei Vorschlägen (Telefon: Bottom Sheet, Browser: Menü), Dialog „Datum und Uhrzeit auswählen“, Kalender, Uhr (24 h oder AM/PM nach Einstellung), benutzerdefinierte Wiederholung. Ortserinnerungen bietet sie nicht an, der Code dafür bleibt im Editor |
 | `src/app/components/keep-sheet/` | Bottom Sheet für Menüs im Vollbild-Editor (SOF-106) |
+| `server/cli.js`, `server/oidc-authentik.test.js`, `apps/android/…/server/SsoBrowser.kt` | Login über Authentik (SOF-29): `link-oidc`/`unlink-oidc`/`list-oidc`, Tests nach Kevins OIDC-Vorgaben, SSO im Custom Tab. Abweichungen von Upstream: OIDC-Registrierung nur mit `KEPT_OIDC_AUTO_CREATE` + `KEPT_OIDC_ALLOWED_GROUPS` (nicht mehr über „Selbstregistrierung“), Kept-2FA greift nach SSO, außer `amr` enthält `mfa`, Authentik-Ausfall führt zur Fehlermeldung statt JSON-500. Details im README-Abschnitt „Sign in with Authentik“ |
 | `src/app/components/keep-note-find/` | „In der Notiz suchen“ über die CSS Custom Highlight API, ohne den Notizinhalt zu ändern (SOF-106) |
 | `src/app/components/keep-reminder-settings/` | Einstellungen für die Vorschläge und Tageszeiten der Erinnerungen (SOF-106) |
 | `src/app/utils/keep-share.ts` | „Senden“: Android-Teilen-Dialog (Plugin `KeptShareText`), sonst Web Share API oder Zwischenablage (SOF-106) |
@@ -204,6 +205,21 @@ Tags in `ghcr.io/tech-kev/kept`:
 # mit Basis-URL:
 ~/scripts/deploy.sh kept https://github.com/tech-kev/kept 20012 KEPT_BASE_URL=https://kept.example.com
 ```
+
+**Mit Login über Authentik** (SOF-29): `deploy.sh` ersetzt beim Redeploy die
+komplette Stack-Umgebung durch die übergebenen Werte. Die OIDC-Variablen
+deshalb bei **jedem** Redeploy mitgeben, sonst ist SSO danach aus (der
+Passwort-Login geht dann weiter):
+
+```bash
+~/scripts/deploy.sh kept https://github.com/tech-kev/kept 20012 \
+  KEPT_BASE_URL=https://keep.techkev.de \
+  KEPT_OIDC_ISSUER=https://auth.techkev.de/application/o/keep/ \
+  KEPT_OIDC_CLIENT_ID=<client-id> KEPT_OIDC_CLIENT_SECRET=<secret> \
+  KEPT_OIDC_NAME=Authentik "KEPT_OIDC_BUTTON_LABEL=Mit Authentik anmelden"
+```
+
+Konten vorab verknüpfen: `docker exec kept-app node server/cli.js link-oidc <benutzer> <sub>`.
 
 Das Script übergibt dabei `HOST_PORT` und zieht das Image neu. Den
 Compose-Pfad behält Portainer aus der Stack-Konfiguration. Den Branch schickt
