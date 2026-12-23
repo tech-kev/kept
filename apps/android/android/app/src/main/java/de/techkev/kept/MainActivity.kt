@@ -20,12 +20,14 @@ import de.techkev.kept.plugins.KeptModelManagerPlugin
 import de.techkev.kept.plugins.KeptShareIntentsPlugin
 import de.techkev.kept.plugins.KeptShareTextPlugin
 import de.techkev.kept.plugins.KeptSmartCapturePlugin
+import de.techkev.kept.plugins.KeptSyncPrefetchPlugin
 import de.techkev.kept.plugins.KeptSystemUiPlugin
 import de.techkev.kept.plugins.KeptTimeRemindersPlugin
 import de.techkev.kept.plugins.KeptWebBridgePlugin
 import de.techkev.kept.plugins.KeptWidgetIntentsPlugin
 import de.techkev.kept.plugins.KeptWorkspacePlugin
 import de.techkev.kept.reminders.ServerReminderSync
+import de.techkev.kept.sync.NoteSyncPrefetch
 import de.techkev.kept.server.NativeOidcRedirect
 import de.techkev.kept.server.ServerSettings
 import de.techkev.kept.server.ServerSignInActivity
@@ -93,6 +95,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(KeptSmartCapturePlugin::class.java)
         registerPlugin(KeptModelManagerPlugin::class.java)
         registerPlugin(KeptShareTextPlugin::class.java)
+        registerPlugin(KeptSyncPrefetchPlugin::class.java)
 
         drawEdgeToEdge()
         // Nach einer Neuerstellung (z. B. Drehen) wurde der Intent schon verarbeitet.
@@ -157,7 +160,11 @@ class MainActivity : BridgeActivity() {
         // SOF-109: Beim Verlassen der App Erinnerungen vom Server holen, danach alle
         // 15 Minuten im Hintergrund.
         bridge?.webView?.let { webView ->
-            WidgetAuth.syncFrom(webView) { context -> ServerReminderSync.onSessionChanged(context, syncImmediately = true) }
+            WidgetAuth.syncFrom(webView) { context ->
+                ServerReminderSync.onSessionChanged(context, syncImmediately = true)
+                // SOF-168: Notiz-Änderungen im Hintergrund vorab holen, das Frontend übernimmt sie beim Öffnen.
+                NoteSyncPrefetch.onSessionChanged(context, syncImmediately = true)
+            }
         }
     }
 

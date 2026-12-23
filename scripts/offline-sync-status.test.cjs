@@ -102,6 +102,7 @@ function harness(t, platform = 'web', initiallyOnline = true) {
     workspace:{ready:Promise.resolve()},
     currentUser$: new rx.BehaviorSubject(null),
     get currentUser() { return this.currentUser$.value; },
+    get token() { return this.currentUser$.value?.token || ''; },
     authHeaders: () => ({})
   };
   const requests = [];
@@ -117,6 +118,15 @@ function harness(t, platform = 'web', initiallyOnline = true) {
     return events ? response.pipe(rx.map(value => ({ type: HttpEventType.Response, body: value }))) : response;
   })]));
   const errors = [];
+  // Fork tech-kev (SOF-168): pages the Android app fetched in the background.
+  const prefetch = {
+    pages: [], reports: [], takes: [],
+    async takePrefetchedChanges(partition, token, cursor) {
+      prefetch.takes.push({ partition, token, cursor });
+      return prefetch.pages.filter(page => page.partition === undefined || page.partition === partition);
+    },
+    async reportSyncCursor(partition, token, cursor) { prefetch.reports.push({ partition, token, cursor }); }
+  };
   const sandbox = {
     exports: {}, navigator, window, document, Blob, FormData, localStorage,
     console: { error: (...args) => errors.push(args), warn: (...args) => errors.push(args) },
@@ -134,6 +144,7 @@ function harness(t, platform = 'web', initiallyOnline = true) {
       };
       if (name === 'rxjs') return rx;
       if (name.endsWith('/environment')) return { environment: { apiUrl: '/api' } };
+      if (name.endsWith('/native-sync-prefetch')) return prefetch;
       // Fork tech-kev (SOF-136): uploads go through the fork's idle-timeout helper.
       if (name.endsWith('/upload-request')) return {
         UPLOAD_COPY_MAX_BYTES: 256 * 1024 * 1024,
@@ -148,7 +159,7 @@ function harness(t, platform = 'web', initiallyOnline = true) {
   service.state$.subscribe(state => states.push(state));
   t.after(() => service.ngOnDestroy());
   return {
-    service, auth, states, store, queued, requests, clock, navigator, window, document, callbacks, errors, localStorage,
+    service, auth, states, store, queued, requests, clock, navigator, window, document, callbacks, errors, localStorage, prefetch,
     respond: handler => { respond = handler; },
     login: async () => { auth.currentUser$.next({ id: 1 }); await settle(); },
     logout: async () => { auth.currentUser$.next(null); await settle(); },
@@ -1142,4 +1153,91 @@ test('photos wait while a sync is still running', async t => {
   release();
   await h.clock.advance(5000);
   assert.deepEqual(cached, ['/api/uploads/images/shown.jpg'], 'kept once the sync has been idle');
+});
+
+// Fork tech-kev (SOF-168): changes fetched by the Android app in the background,
+// and syncing again after the app was frozen.
+function changesHarness(t, platform = 'web') {
+  const h = harness(t, platform);
+  let cursor = 1;
+  const applied = [];
+  h.store.getSyncState = async () => ({ cursor, serverOffsetMs: 0 });
+  h.store.reconcile = async (_workspace, input) => {
+    applied.push(input);
+    if (input.cursor !== undefined) cursor = input.cursor;
+    return !!input.changes?.length;
+  };
+  const changesFrom = () => h.requests.filter(request => request.url.includes('/sync/changes')).map(request => Number(request.body.params.cursor));
+  return Object.assign(h, { applied, changesFrom, cursor: () => cursor });
+}
+const change = (sequence, syncId) => ({ sequence, resourceType: 'note', resourceSyncId: syncId, operation: 'upsert', payload: { noteTitle: syncId } });
+
+test('changes fetched in the background are shown before the server answers, then the server is asked for newer ones', async t => {
+  const h = changesHarness(t, 'android');
+  h.prefetch.pages = [
+    { from: 1, response: { changes: [change(2, 'from-pc')], cursor: 2, hasMore: true, serverTime: 5 } },
+    { from: 2, response: { changes: [change(3, 'archived-on-pc')], cursor: 3, hasMore: false, serverTime: 5 } }
+  ];
+  let release;
+  h.respond((_method, url) => url.includes('/sync/changes')
+    ? new rx.Observable(subscriber => { release = () => { subscriber.next({ changes: [change(4, 'newest')], cursor: 4, hasMore: false, serverTime: h.clock.now }); subscriber.complete(); }; })
+    : rx.of({}));
+  const published = [];
+  h.service.cacheChanged$.subscribe(value => published.push(value));
+  h.auth.currentUser$.next({ id: 1, token: 'secret' }); await settle(); await settle();
+  assert.deepEqual(h.prefetch.takes, [{ partition: 'account:1', token: 'secret', cursor: 1 }]);
+  assert.deepEqual(h.applied.map(input => input.cursor), [2, 3], 'both pages applied in order');
+  assert.ok(h.applied.every(input => input.serverTime === undefined), 'an old server time must not skew the clock offset');
+  assert.deepEqual(JSON.parse(JSON.stringify(published)), [{ noteSyncIds: ['from-pc', 'archived-on-pc'], positionsOnly: false }], 'shown while the server is still answering');
+  assert.deepEqual(h.changesFrom(), [3], 'the server is asked only for what came after them');
+  release(); await settle(); await settle();
+  assert.equal(h.cursor(), 4);
+  assert.deepEqual({ ...h.prefetch.reports.at(-1) }, { partition: 'account:1', token: 'secret', cursor: 4 }, 'the app learns how far the device is');
+  assert.equal(h.states.at(-1), 'saved');
+});
+
+test('background pages that do not continue the local state are ignored', async t => {
+  const h = changesHarness(t, 'android');
+  h.prefetch.pages = [{ from: 7, response: { changes: [change(8, 'elsewhere')], cursor: 8, hasMore: false } }];
+  h.respond((_method, url) => rx.of(url.includes('/sync/changes') ? { changes: [], cursor: 1, hasMore: false, serverTime: h.clock.now } : {}));
+  h.auth.currentUser$.next({ id: 1, token: 'secret' }); await settle(); await settle();
+  assert.deepEqual(h.applied.flatMap(input => input.changes || []), []);
+  assert.deepEqual(h.changesFrom(), [1]);
+});
+
+test('returning to the app after a short switch syncs again once the running sync finishes', async t => {
+  const h = changesHarness(t);
+  let release;
+  h.respond((_method, url) => !url.includes('/sync/changes') ? rx.of({})
+    : release === undefined ? new rx.Observable(subscriber => { release = () => { subscriber.next({ changes: [], cursor: 1, hasMore: false, serverTime: h.clock.now }); subscriber.complete(); }; })
+    : rx.of({ changes: [change(2, 'made-meanwhile')], cursor: 2, hasMore: false, serverTime: h.clock.now }));
+  await h.login(); await settle();
+  assert.deepEqual(h.changesFrom(), [1]);
+  h.document.visibilityState = 'hidden'; h.document.dispatchEvent(new Event('visibilitychange'));
+  h.clock.now += 3000;
+  h.document.visibilityState = 'visible'; h.document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  assert.deepEqual(h.changesFrom(), [1], 'a short switch does not abandon the running sync');
+  release(); for (let i = 0; i < 20; i++) await settle();
+  assert.deepEqual(h.changesFrom(), [1, 1], 'then a fresh pull follows');
+  assert.equal(h.cursor(), 2);
+});
+
+test('a sync left hanging by a frozen app is abandoned on return instead of swallowing the new sync', async t => {
+  const h = changesHarness(t);
+  let calls = 0;
+  h.respond((_method, url) => !url.includes('/sync/changes') ? rx.of({})
+    : ++calls === 1 ? rx.NEVER
+    : rx.of({ changes: [change(2, 'made-meanwhile')], cursor: 2, hasMore: false, serverTime: h.clock.now }));
+  await h.login(); await settle();
+  h.document.visibilityState = 'hidden'; h.document.dispatchEvent(new Event('visibilitychange'));
+  const returnedAt = h.clock.now += 5 * 60_000; // Timers don't run while frozen.
+  h.document.visibilityState = 'visible'; h.document.dispatchEvent(new Event('visibilitychange'));
+  for (let i = 0; i < 20; i++) await settle();
+  const pulls = h.requests.filter(request => request.url.includes('/sync/changes'));
+  assert.equal(pulls.length, 2);
+  assert.equal(pulls[1].at, returnedAt, 'without waiting for the request timeout');
+  assert.equal(h.cursor(), 2);
+  assert.equal(h.states.at(-1), 'saved');
+  assert.deepEqual(h.errors.filter(args => String(args[0]).includes('Offline sync failed')), []);
 });
