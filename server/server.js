@@ -3747,10 +3747,23 @@ async function broadcastPresenceUpdate(noteId) {
 
 function setupRealtime() {
   const wss = new WebSocketServer({ server, path: '/api/realtime', maxPayload: 64 * 1024 });
+  // Fork tech-kev (SOF-168): drop sockets that stopped answering pings, such as
+  // an app frozen in the background, and keep idle ones alive through proxies.
+  const heartbeat = setInterval(() => {
+    for (const socket of wss.clients) {
+      if (socket.keptAlive === false) { socket.terminate(); continue; }
+      socket.keptAlive = false;
+      try { socket.ping(); } catch {}
+    }
+  }, 30000);
+  heartbeat.unref?.();
+  wss.on('close', () => clearInterval(heartbeat));
 
   wss.on('connection', async (socket, req) => {
     // Malformed/oversized frames must not emit an unhandled process error.
     socket.on('error', () => socket.terminate());
+    socket.keptAlive = true;
+    socket.on('pong', () => { socket.keptAlive = true; });
     try {
       const session = await authenticateRealtime(socket, req, { browserSessions, resolveSessionFromToken });
       if (!session) return;
@@ -3760,6 +3773,11 @@ function setupRealtime() {
       socket.on('message', async (data) => {
         try {
           const msg = JSON.parse(data.toString());
+          // Fork tech-kev (SOF-168): lets clients notice a dead connection.
+          if (msg.type === 'ping') {
+            if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'pong' }));
+            return;
+          }
           if (msg.type === 'join-note') {
             const noteId = Number(msg.noteId);
             if (!Number.isFinite(noteId) || noteId <= 0) return;

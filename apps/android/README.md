@@ -29,6 +29,7 @@ Erzeugt mit `scripts/readme-screenshots.mjs` (Frontend mit der Android-Schicht a
 | Server | Server-Adresse einrichten, HTTP im Heimnetz nach Rückfrage, eigene CAs (Nutzerzertifikate) |
 | Nur auf dem Gerät¹ | Notizen ohne Server, vollständige Sicherung und Wiederherstellung, späterer Umzug auf einen Server (Anmeldung per Passwort, 2FA oder SSO) |
 | Erinnerungen | minutengenaue Wecker (auch wiederkehrend, gleiche Regeln wie der Server), Nachholen verpasster Termine, Benachrichtigungen bleiben nach Neustart erhalten. Im Web gesetzte Erinnerungen holt die App auch geschlossen ab: beim Verlassen der App und danach alle 15 Minuten, sobald Netz da ist (`reminders/ServerReminderSync.kt`) |
+| Abgleich | Änderungen von anderen Geräten kommen bei offener App sofort über den WebSocket (mit Heartbeat, nach längerem Hintergrund neu aufgebaut). Geschlossen holt die App sie beim Verlassen und danach alle 15 Minuten vorab (`sync/NoteSyncPrefetch.kt`), beim Öffnen sind sie ohne Warten auf den Server da (SOF-168) |
 | Ortserinnerungen¹ | Ankommen/Verlassen über Geofences plus Überwachungsdienst, Ortssuche (gespeicherte Orte, Adressen, OpenStreetMap), Kartenvorschau |
 | Teilen | Text, Links, Bilder und Dateien aus anderen Apps werden zur Notiz, auch offline |
 | Widgets | Listen-Widget (zuletzt, angepinnt, Label, Binder) mit Abhaken (pro Widget abschaltbar) und Schnellerfassung inkl. Foto als Seitenleiste oder „+“ in der Kopfzeile; Einzelnotiz-Widget |

@@ -12,13 +12,14 @@ import { Workspace, ResourceType, ResourceChange, MutationOutcome, NativeAction 
 import { uiText } from '../i18n/messages';
 import { postWithIdleTimeout, UPLOAD_COPY_MAX_BYTES } from '../utils/upload-request';
 import { noteContentKey } from '../utils/note-conflict';
+import { reportSyncCursor, takePrefetchedChanges } from '../utils/native-sync-prefetch';
 
 export type NoteCacheChange = { noteSyncIds: string[]; positionsOnly?: boolean };
 
 export type OfflineSyncState = 'offline' | 'syncing' | 'saved' | 'error';
 
 type SyncAppPlugin = {
-  addListener(event: 'resume' | 'appStateChange', callback: (state?: { isActive?: boolean }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'resume' | 'pause' | 'appStateChange', callback: (state?: { isActive?: boolean }) => void): Promise<PluginListenerHandle>;
 };
 
 type SyncSnapshot = {
@@ -73,6 +74,12 @@ export class OfflineSyncService implements OnDestroy {
   private readonly retryDelays = [5000, 15000, 30000];
   private running = false;
   private rerun = false;
+  // Fork tech-kev (SOF-168): see cameToForeground.
+  private rerunAsRecovery = false;
+  private runStartedAt = 0;
+  private backgroundedAt = 0;
+  private readonly runAborts = new Set<() => void>();
+  private static readonly FROZEN_AFTER_MS = 10_000;
   private bootstrapIfEmptyRequested = false;
   private currentPartition = '';
   protocolVersion = 1;
@@ -95,7 +102,30 @@ export class OfflineSyncService implements OnDestroy {
   };
 
   private visibilityChanged = () => {
-    if (document.visibilityState === 'visible') this.recoverConnection();
+    if (document.visibilityState === 'visible') this.cameToForeground();
+    else this.wentToBackground();
+  };
+
+  private wentToBackground = () => {
+    this.backgroundedAt = Date.now();
+  };
+
+  // Fork tech-kev (SOF-168): Android freezes the app in the background. A run
+  // begun before that can hang on a request that will never answer, and the
+  // sync on return used to be dropped because a run was still going, so
+  // changes from other devices only came with the next sync. Such a run is
+  // now followed by a fresh one, and abandoned if the app was away long
+  // enough to have been frozen.
+  private cameToForeground = () => {
+    this.zone.run(() => {
+      const away = this.backgroundedAt;
+      if (this.running && away && this.runStartedAt <= away) {
+        this.rerun = true;
+        this.rerunAsRecovery = true;
+        if (Date.now() - away >= OfflineSyncService.FROZEN_AFTER_MS) for (const abort of [...this.runAborts]) abort();
+      }
+      this.syncNow({ recovery: true }).catch(console.error);
+    });
   };
 
   constructor(
@@ -151,10 +181,11 @@ export class OfflineSyncService implements OnDestroy {
   private async bindAppResume() {
     if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('App')) return;
     const app = ((window as any).Capacitor?.Plugins?.App || registerPlugin<SyncAppPlugin>('App')) as SyncAppPlugin;
-    for (const event of ['resume', 'appStateChange'] as const) {
+    for (const event of ['resume', 'pause', 'appStateChange'] as const) {
       try {
         const handle = await app.addListener(event, state => {
-          if (event === 'resume' || state?.isActive) this.recoverConnection();
+          if (event === 'resume' || state?.isActive) this.cameToForeground();
+          else if (event === 'pause' || state?.isActive === false) this.wentToBackground();
         });
         if (this.destroyed) await handle.remove();
         else this.appHandles.push(handle);
@@ -311,6 +342,7 @@ export class OfflineSyncService implements OnDestroy {
     }
     this.clearRetryTimer();
     this.running = true;
+    this.runStartedAt = Date.now();
 
     const identity = {partition:this.partition,userId:this.auth.currentUser?.id,epoch:this.epoch,headers:this.auth.authHeaders()};
     const bootstrapIfEmpty = this.bootstrapIfEmptyRequested;
@@ -379,8 +411,10 @@ export class OfflineSyncService implements OnDestroy {
       this.running = false;
       this.activeContext = undefined;
       if (this.rerun) {
+        const recovery = this.rerunAsRecovery;
         this.rerun = false;
-        queueMicrotask(() => this.syncNow().catch(console.error));
+        this.rerunAsRecovery = false;
+        queueMicrotask(() => this.syncNow(recovery ? { recovery } : {}).catch(console.error));
       }
     }
   }
@@ -685,16 +719,36 @@ export class OfflineSyncService implements OnDestroy {
     let fullRefresh = false;
     let positionsOnly = true;
     const noteSyncIds = new Set<string>();
+    type ChangesPage = { protocolVersion?: number; changes: SyncChange[]; cursor: number; hasMore: boolean; serverTime?: number };
+    // Fork tech-kev (SOF-168): Pages the Android app fetched in the background
+    // are applied first, without waiting for the network, then the server is
+    // asked for whatever came after them.
+    const token = this.auth.token;
+    let prefetched = await takePrefetchedChanges<ChangesPage>(this.currentPartition, token, state.cursor);
+    let usedPrefetched = false;
     while (hasMore) {
-      const response = await this.withTimeout(firstValueFrom(this.http.get<{
-        protocolVersion?: number; changes: SyncChange[];
-        cursor: number;
-        hasMore: boolean;
-        serverTime: number;
-      }>(`${this.apiUrl}/sync/changes`, {
-        headers: this.requestHeaders(),
-        params: { cursor: String(state.cursor), limit: '500', protocolVersion: '2', notePositions: '1' }
-      })), this.syncRequestTimeoutMs);
+      let response: ChangesPage;
+      const page = prefetched[0];
+      if (page && page.from === state.cursor && page.response) {
+        prefetched.shift();
+        this.requestHeaders();
+        // Its server time is as old as the page; it mustn't skew the clock offset.
+        response = { ...page.response, serverTime: undefined };
+        usedPrefetched = true;
+      } else {
+        prefetched = [];
+        if (usedPrefetched) {
+          usedPrefetched = false;
+          // Show them now, even if the server is slow or unreachable.
+          await this.applyCachedPreferences(await this.workspace());
+          if (changed) this.cacheChanged$.next(fullRefresh ? undefined : {noteSyncIds:[...noteSyncIds],positionsOnly});
+          changed = false; fullRefresh = false; positionsOnly = true; noteSyncIds.clear();
+        }
+        response = await this.withTimeout(firstValueFrom(this.http.get<ChangesPage>(`${this.apiUrl}/sync/changes`, {
+          headers: this.requestHeaders(),
+          params: { cursor: String(state.cursor), limit: '500', protocolVersion: '2', notePositions: '1' }
+        })), this.syncRequestTimeoutMs);
+      }
       const workspace = this.activeContext?.workspace || await this.workspace();
       const fullNotes = new Set((response.changes || []).filter(change => change.resourceType === 'note' && change.operation !== 'delete').map(change => change.resourceSyncId));
       const positions = (response.changes || []).filter(change => change.resourceType === 'notePosition' && change.operation !== 'delete' && !fullNotes.has(change.resourceSyncId))
@@ -722,10 +776,11 @@ export class OfflineSyncService implements OnDestroy {
         await this.bootstrap();
       }
       state = await this.store.getSyncState(this.currentPartition);
-      hasMore = !!response.hasMore;
+      hasMore = !!response.hasMore || usedPrefetched;
     }
     await this.applyCachedPreferences(await this.workspace());
     if (changed) this.cacheChanged$.next(fullRefresh ? undefined : {noteSyncIds:[...noteSyncIds],positionsOnly});
+    void reportSyncCursor(this.currentPartition, token, state.cursor);
   }
 
   private async applyCachedPreferences(workspace: Workspace) {
@@ -778,6 +833,7 @@ export class OfflineSyncService implements OnDestroy {
 
   private async withTimeout<T>(promise: Promise<T>, timeoutMs: number) {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let abort: (() => void) | undefined;
     try {
       const result = await Promise.race([
         promise,
@@ -787,6 +843,13 @@ export class OfflineSyncService implements OnDestroy {
             error.name = 'KeptRequestTimeout';
             reject(error);
           }, timeoutMs);
+          // Fork tech-kev (SOF-168): lets cameToForeground abandon a frozen run.
+          abort = () => {
+            const error = new Error('Synchronization interrupted by the app being frozen.');
+            error.name = 'StaleSyncResponse';
+            reject(error);
+          };
+          this.runAborts.add(abort);
         })
       ]);
       if (this.activeContext && (this.activeContext.epoch !== this.epoch || this.auth.isLocal || this.partition !== this.activeContext.partition || this.auth.currentUser?.id !== this.activeContext.userId)) {
@@ -796,6 +859,7 @@ export class OfflineSyncService implements OnDestroy {
       return result;
     } finally {
       if (timer) clearTimeout(timer);
+      if (abort) this.runAborts.delete(abort);
     }
   }
 

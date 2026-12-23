@@ -71,6 +71,17 @@ export class NotesService {
   activeEditors$ = new BehaviorSubject<{noteId: number, editors: any[]} | null>(null);
   private realtimeSocket?: WebSocket;
   private realtimeReconnect?: ReturnType<typeof setTimeout>;
+  // Fork tech-kev (SOF-168): a socket can die without a close event, after the
+  // app was frozen in the background or the network changed. Then changes
+  // from other devices stopped arriving until something else synced.
+  private realtimeConnections = 0;
+  private realtimeHeartbeat?: ReturnType<typeof setInterval>;
+  private realtimePongTimer?: ReturnType<typeof setTimeout>;
+  private realtimePongSupported = false;
+  private realtimeHiddenAt = 0;
+  private readonly realtimeHeartbeatMs = 25_000;
+  private readonly realtimePongTimeoutMs = 10_000;
+  private readonly realtimeRestartAfterHiddenMs = 10_000;
   private readonly authSubscription: Subscription;
   private isLoading = false;
   private isLoadingNextPage = false;
@@ -129,6 +140,7 @@ export class NotesService {
     this.offlineSync.conflictCopies$?.subscribe(note => {
       this.add(conflictCopy(note, uiText('offline_sync.conflict_copy_explanation')) as NoteI).catch(console.error);
     });
+    document.addEventListener('visibilitychange', this.realtimeVisibilityChanged);
     this.authSubscription = this.auth.accessChanges$.subscribe(user => {
       const identity = `${this.offlineSync.partition}:${this.offlineSync.generation || ''}`;
       if (identity !== this.visibleWorkspace) {
@@ -298,6 +310,7 @@ export class NotesService {
 
     this.realtimeSocket.onopen = () => {
       console.log('[Kept WS] connected');
+      this.startRealtimeHeartbeat(socket);
     };
 
     this.realtimeSocket.onerror = (event) => {
@@ -306,7 +319,9 @@ export class NotesService {
 
     this.realtimeSocket.onmessage = event => {
       try {
+        if (this.realtimeSocket === socket && this.realtimePongTimer) { clearTimeout(this.realtimePongTimer); this.realtimePongTimer = undefined; }
         const message = JSON.parse(event.data);
+        if (message.type === 'pong') { this.realtimePongSupported = true; return; }
         if (message.type === 'auth-required') {
           if (token && this.realtimeSocket === socket) socket.send(JSON.stringify({ type: 'authenticate', token }));
           else socket.close();
@@ -318,6 +333,12 @@ export class NotesService {
           for (const noteId of this.joinedNotes) {
             this.realtimeSocket!.send(JSON.stringify({ type: 'join-note', noteId }));
           }
+          // Fork tech-kev (SOF-168): changes made while disconnected were never announced.
+          if (++this.realtimeConnections > 1) {
+            if (this.offlineSync.writesLocally) void this.offlineSync.syncNow().catch(console.error);
+            else this.load();
+          }
+          this.sendRealtimePing(socket);
         }
         if (message.type === 'notes-changed') {
           if (message.action === 'access-revoked') {
@@ -347,10 +368,58 @@ export class NotesService {
     this.realtimeSocket.onclose = (event) => {
       console.warn('[Kept WS] closed', event.code, event.reason);
       if (this.realtimeSocket !== socket) return;
+      this.stopRealtimeHeartbeat();
       if (!this.shouldReconnectRealtime || !this.auth.currentUser) return;
       this.realtimeReconnect = setTimeout(() => this.connectRealtime(this.auth.token), 2000);
     };
   }
+
+  // Fork tech-kev (SOF-168): asks for a pong now and then. Servers without pong
+  // support never answer; there the timeout is ignored.
+  private startRealtimeHeartbeat(socket: WebSocket) {
+    this.stopRealtimeHeartbeat();
+    this.realtimeHeartbeat = setInterval(() => {
+      if (document.visibilityState === 'visible') this.sendRealtimePing(socket);
+    }, this.realtimeHeartbeatMs);
+  }
+
+  private stopRealtimeHeartbeat() {
+    if (this.realtimeHeartbeat) clearInterval(this.realtimeHeartbeat);
+    if (this.realtimePongTimer) clearTimeout(this.realtimePongTimer);
+    this.realtimeHeartbeat = undefined;
+    this.realtimePongTimer = undefined;
+  }
+
+  private sendRealtimePing(socket: WebSocket) {
+    if (this.realtimeSocket !== socket || socket.readyState !== WebSocket.OPEN || this.realtimePongTimer) return;
+    try { socket.send(JSON.stringify({ type: 'ping' })); } catch { return; }
+    this.realtimePongTimer = setTimeout(() => {
+      this.realtimePongTimer = undefined;
+      if (this.realtimePongSupported && this.realtimeSocket === socket) this.restartRealtime();
+    }, this.realtimePongTimeoutMs);
+  }
+
+  // A dead socket may take minutes to report its close, so don't wait for it.
+  private restartRealtime() {
+    if (!this.shouldReconnectRealtime || !this.auth.currentUser) return;
+    const old = this.realtimeSocket;
+    this.realtimeSocket = undefined;
+    this.stopRealtimeHeartbeat();
+    if (this.realtimeReconnect) clearTimeout(this.realtimeReconnect);
+    try { old?.close(); } catch {}
+    this.connectRealtime(this.auth.token);
+  }
+
+  private realtimeVisibilityChanged = () => {
+    if (document.visibilityState !== 'visible') { this.realtimeHiddenAt = Date.now(); return; }
+    const hiddenAt = this.realtimeHiddenAt;
+    this.realtimeHiddenAt = 0;
+    if (!this.shouldReconnectRealtime) return;
+    // Long enough away to have been frozen: start over rather than trust the socket.
+    if (!this.realtimeSocket || this.realtimeSocket.readyState > WebSocket.OPEN ||
+        (hiddenAt && Date.now() - hiddenAt >= this.realtimeRestartAfterHiddenMs)) this.restartRealtime();
+    else this.sendRealtimePing(this.realtimeSocket);
+  };
 
   private shouldSuppressRealtimeCreate(message: any) {
     if (message?.action !== 'created' || !message.syncId) return false;
@@ -505,6 +574,8 @@ export class NotesService {
 
   private disconnectRealtime() {
     this.shouldReconnectRealtime = false;
+    this.stopRealtimeHeartbeat();
+    this.realtimeConnections = 0;
     if (this.realtimeReconnect) clearTimeout(this.realtimeReconnect);
     this.realtimeSocket?.close();
     this.realtimeSocket = undefined;
