@@ -140,6 +140,9 @@ export class ReminderService {
   private androidFocusHandler?: () => void;
   private inactiveNoteIds = new Set<number>();
   private displayedNotifications = new Map<number, Notification>();
+  private notificationCloseNoteIds = new Set<number>();
+  private notificationCloseReminderNotes = new Map<number, number>();
+  private notificationCloseRun?: Promise<void>;
   private lifecycleWorkspace = '';
   private lifecycleUserId?: number;
   private readonly reminderTimerChunkMs = 24 * 60 * 60 * 1000;
@@ -359,20 +362,22 @@ export class ReminderService {
 
   updateNoteLifecycle(notes: Array<{ id?: number; archived?: boolean; trashed?: boolean }>) {
     let changed = false;
+    // Fork tech-kev: collect newly inactive notes first and deactivate them in one pass. Per note this
+    // queried the service worker's notifications once, thousands of times in parallel after a reload.
+    const newlyInactive = new Set<number>();
     for (const note of notes) {
       const noteId = Number(note.id || 0);
       if (!noteId) continue;
       const inactive = !!note.archived || !!note.trashed;
       if (inactive && !this.inactiveNoteIds.has(noteId)) {
         this.inactiveNoteIds.add(noteId);
-        this.cancelReminderTimersForNote(noteId);
-        this.cancelAndroidTimeRemindersForNote(noteId);
-        this.closeDisplayedNotificationsForNote(noteId).catch(console.error);
+        newlyInactive.add(noteId);
         changed = true;
       } else if (!inactive && this.inactiveNoteIds.delete(noteId)) {
         changed = true;
       }
     }
+    if (newlyInactive.size) this.deactivateRemindersForNotes(newlyInactive);
     if (changed) {
       this.schedulePendingReminders(this.reminders$.value);
       this.syncAndroidGeofences(this.reminders$.value);
@@ -382,9 +387,7 @@ export class ReminderService {
   markNoteInactive(noteId: number) {
     if (!noteId) return;
     this.inactiveNoteIds.add(noteId);
-    this.cancelReminderTimersForNote(noteId);
-    this.cancelAndroidTimeRemindersForNote(noteId);
-    this.closeDisplayedNotificationsForNote(noteId).catch(console.error);
+    this.deactivateRemindersForNotes(new Set([noteId]));
     this.syncAndroidGeofences(this.reminders$.value);
     this.syncAndroidTimeReminders(this.reminders$.value);
   }
@@ -615,43 +618,63 @@ export class ReminderService {
     this.fireLocalReminder(reminderId);
   }
 
-  private cancelReminderTimersForNote(noteId: number) {
+  // Fork tech-kev: cancels timers, Android time reminders and notifications of the given notes with a
+  // single pass over the reminders. Service worker notifications are closed in a shared, serialized run.
+  private deactivateRemindersForNotes(noteIds: Set<number>) {
+    const reminderNotes = new Map<number, number>();
     for (const reminder of this.reminders$.value) {
-      if (reminder.noteId !== noteId) continue;
+      if (reminder.noteId === null || !noteIds.has(reminder.noteId)) continue;
       const timer = this.reminderTimers.get(reminder.id);
       if (timer) clearTimeout(timer);
       this.reminderTimers.delete(reminder.id);
+      this.cancelAndroidTimeReminder(reminder.id);
+      reminderNotes.set(reminder.id, reminder.noteId);
     }
-  }
-
-  private cancelAndroidTimeRemindersForNote(noteId: number) {
-    for (const reminder of this.reminders$.value) {
-      if (reminder.noteId === noteId) this.cancelAndroidTimeReminder(reminder.id);
-    }
-  }
-
-  private async closeDisplayedNotificationsForNote(noteId: number) {
-    const reminderIds = new Set(
-      this.reminders$.value
-        .filter(reminder => reminder.noteId === noteId)
-        .map(reminder => reminder.id)
-    );
-    for (const reminderId of reminderIds) {
+    for (const reminderId of reminderNotes.keys()) {
       this.displayedNotifications.get(reminderId)?.close();
       this.displayedNotifications.delete(reminderId);
     }
+    this.closeServiceWorkerNotificationsForNotes(noteIds, reminderNotes).catch(console.error);
+  }
 
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-    const registrations = await navigator.serviceWorker.getRegistrations();
-    for (const registration of registrations) {
-      const getNotifications = (registration as any).getNotifications;
-      if (typeof getNotifications !== 'function') continue;
-      const notifications: Notification[] = await getNotifications.call(registration);
-      notifications.forEach(notification => {
-        const notificationReminderId = Number(notification.data?.reminderId || 0);
-        const notificationNoteId = Number(notification.data?.noteId || 0);
-        if (notificationNoteId === noteId || reminderIds.has(notificationReminderId)) notification.close();
-      });
+  // Fork tech-kev: at most one run at a time, each with one getRegistrations() and one getNotifications()
+  // per registration. Notes queued meanwhile are handled by a follow-up run of the same loop.
+  private closeServiceWorkerNotificationsForNotes(noteIds: Iterable<number>, reminderNotes: Map<number, number>) {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return Promise.resolve();
+    for (const noteId of noteIds) this.notificationCloseNoteIds.add(noteId);
+    reminderNotes.forEach((noteId, reminderId) => this.notificationCloseReminderNotes.set(reminderId, noteId));
+    if (!this.notificationCloseRun) {
+      this.notificationCloseRun = this.runServiceWorkerNotificationClose()
+        .finally(() => { this.notificationCloseRun = undefined; });
+    }
+    return this.notificationCloseRun;
+  }
+
+  private async runServiceWorkerNotificationClose() {
+    while (this.notificationCloseNoteIds.size || this.notificationCloseReminderNotes.size) {
+      const noteIds = this.notificationCloseNoteIds;
+      const reminderNotes = this.notificationCloseReminderNotes;
+      this.notificationCloseNoteIds = new Set();
+      this.notificationCloseReminderNotes = new Map();
+      try {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        for (const registration of registrations) {
+          const getNotifications = (registration as any).getNotifications;
+          if (typeof getNotifications !== 'function') continue;
+          const notifications: Notification[] = await getNotifications.call(registration);
+          notifications.forEach(notification => {
+            const notificationReminderId = Number(notification.data?.reminderId || 0);
+            const notificationNoteId = Number(notification.data?.noteId || 0);
+            const reminderNoteId = reminderNotes.get(notificationReminderId);
+            // A note that became active again before this point keeps its notification.
+            const matchesNote = noteIds.has(notificationNoteId) && this.inactiveNoteIds.has(notificationNoteId);
+            const matchesReminder = reminderNoteId !== undefined && this.inactiveNoteIds.has(reminderNoteId);
+            if (matchesNote || matchesReminder) notification.close();
+          });
+        }
+      } catch (error) {
+        console.error(error);
+      }
     }
   }
 
