@@ -60,10 +60,14 @@ try {
     await page.waitForTimeout(600);
   }
   async function openShareMenu(page, mobile) {
-    await page.evaluate(mobile => {
-      const buttons = [...document.querySelectorAll(mobile ? 'app-input .mobile-icon.colab' : 'app-input .colab.pop')];
+    if (mobile) {
+      // Fork tech-kev (SOF-106): on phones sharing is in the "more" sheet.
+      await page.locator('app-input .keep-bottom-bar .mobile-icon.more').filter({ visible: true }).click();
+      await page.locator('.kk-sheet-item').filter({ hasText: 'person_add' }).click();
+    } else await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll('app-input .colab.pop')];
       (buttons.find(button => button.closest('.modal-container')) || buttons.pop()).click();
-    }, mobile);
+    });
     const menu = page.locator('app-input .collaboratorMenu[data-is-tooltip-open="true"], .collaboratorMenu[data-is-tooltip-open="true"]').first();
     await menu.locator('.share-user').filter({ hasText: 'Jo' }).waitFor();
     return menu;

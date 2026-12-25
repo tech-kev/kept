@@ -227,8 +227,9 @@ test('fresh local libraries seed once, preserve sample files and can trash all d
  const source=ts.transpileModule(fs.readFileSync('src/app/services/shared.service.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,experimentalDecorators:true}}).outputText;
  vm.runInNewContext(source,{exports,console,localStorage:{getItem:()=>null},confirm:()=>{prompted++;return true;},Snackbar:{show:()=>{}},require(name){
     if (name.endsWith('/i18n/messages')) return require('../test-support/i18n.cjs');
-  if(name==='@angular/core')return{Injectable:()=>target=>target};
-  if(name==='rxjs')return{BehaviorSubject,Subject};
+  if(name==='@angular/core')return{Injectable:()=>target=>target,inject:()=>({url:'/',events:new Subject()})};
+  if(name==='@angular/router')return{NavigationEnd:class{},Router:class{}};
+  if(name==='rxjs')return require('rxjs');
   if(name==='@popperjs/core')return{};
   if(name.endsWith('/environment'))return{environment:{apiUrl:'/api'}};
   if(name.endsWith('/demo-notes'))return{};

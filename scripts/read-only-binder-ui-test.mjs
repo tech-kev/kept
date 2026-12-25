@@ -182,10 +182,9 @@ try {
     await page.locator(`app-notes [data-note-id="${recipe.id}"]`).click();
     await page.locator('app-input .note-title').filter({ hasText: 'Pancakes' }).first().waitFor();
     await page.waitForTimeout(600);
-    await page.evaluate(() => {
-      const buttons = [...document.querySelectorAll('app-input .mobile-icon.colab')];
-      (buttons.find(button => button.closest('.modal-container')) || buttons.pop()).click();
-    });
+    // Fork tech-kev (SOF-106): on phones sharing is in the "more" sheet.
+    await page.locator('app-input .keep-bottom-bar .mobile-icon.more').filter({ visible: true }).click();
+    await page.locator('.kk-sheet-item').filter({ hasText: 'person_add' }).click();
     const menu = page.locator('.collaboratorMenu[data-is-tooltip-open="true"]').first();
     const kids = menu.locator('.share-user').filter({ hasText: 'Kids' });
     await kids.locator('.access-chip').waitFor();

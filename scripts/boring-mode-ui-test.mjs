@@ -137,6 +137,7 @@ try {
     assert.deepEqual(await page.evaluate(() => window.appIconCalls), ['setIcon:default'], `${platform}: the app is told the current choice once`);
     await setBoring(page, true, false);
     assert.deepEqual(await page.evaluate(() => window.appIconCalls), ['setIcon:default', 'setIcon:minimal'], `${platform}: turning it on switches the app icon`);
+    await page.waitForTimeout(1000); // Device workspaces save in the background.
     await page.goto(fixture.origin, { waitUntil: 'domcontentloaded' });
     await page.locator('app-navbar .pic-container').click();
     const branding = page.locator('app-sidenav .sidebar-branding img');

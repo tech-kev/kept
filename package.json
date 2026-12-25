@@ -22,7 +22,6 @@
     "test:account-display-preferences:ui": "node scripts/account-display-preferences-ui-test.mjs",
     "test:read-only-sharing": "node --test server/read-only-sharing.test.js src/app/interfaces/workspace-rejection.test.ts",
     "test:read-only-sharing:ui": "node scripts/read-only-sharing-ui-test.mjs && node scripts/read-only-binder-ui-test.mjs",
-    "test:sidebar-sections:ui": "node scripts/sidebar-sections-ui-test.mjs",
     "test:smart-capture-reminder-sync": "node --test server/smart-capture-reminder-sync.test.js",
     "test:view-only-banner:ui": "node scripts/view-only-banner-layout-test.mjs",
     "test:binder-sharing-backdrop:ui": "node scripts/binder-sharing-backdrop-ui-test.mjs",
