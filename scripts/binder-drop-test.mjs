@@ -90,10 +90,10 @@ try {
       assert.equal(await page.evaluate(() => document.body.style.touchAction), '', 'touch scrolling is restored');
     }
     await card.waitFor({ state: 'hidden' });
-    await page.waitForFunction(async ({ id, token }) => {
-      const response = await fetch(`/api/notes/${id}`, { headers: { Authorization: `Bearer ${token}` } });
-      return response.ok && (await response.json()).binder === 'Binder 00';
-    }, { id: note.id, token }, { polling: 100 });
+    // Fork tech-kev: waitForFunction takes a pending promise for true, so it
+    // left before the binder was saved. Ask the server from here instead.
+    const until = Date.now() + 12000;
+    while ((await api(`/notes/${note.id}`)).binder !== 'Binder 00' && Date.now() < until) await page.waitForTimeout(100);
     await page.goto(fixture.origin + '/binder/Binder%2000');
     await card.waitFor();
     const saved = await api(`/notes/${note.id}`);
