@@ -23,7 +23,9 @@ const UI_PREFERENCE_DEFAULTS = Object.freeze({
     { day: 'next_monday', time: '08:00' }
   ],
   reminderTimeSlots: { morning: '08:00', afternoon: '13:00', evening: '18:00' },
-  reminderMoveToTop: false
+  reminderMoveToTop: false,
+  tickChecklistFromOverview: true,
+  boringMode: false
 });
 
 const VALIDATORS = {
@@ -36,7 +38,9 @@ const VALIDATORS = {
     && value.every(item => item && PRESET_DAYS.includes(item.day) && isTime(item.time)),
   reminderTimeSlots: value => !!value && typeof value === 'object'
     && ['morning', 'afternoon', 'evening'].every(slot => isTime(value[slot])),
-  reminderMoveToTop: isBoolean
+  reminderMoveToTop: isBoolean,
+  tickChecklistFromOverview: isBoolean,
+  boringMode: isBoolean
 };
 
 function clean(key, value) {

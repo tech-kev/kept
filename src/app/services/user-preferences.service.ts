@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { AuthService } from './auth.service';
+import { applyBrandIcons } from '../utils/brand-icons';
 import { normalizeUiPreferences, resolveUiPreferences, UI_PREFERENCE_DEFAULTS, type UiPreferences } from '../../../shared/ui-preferences';
 
 export type NotePreviewTextSize = 'compact' | 'default' | 'large' | 'extra-large' | 'huge';
@@ -13,6 +14,10 @@ export interface UserPreferences {
   notePreviewTextSize: NotePreviewTextSize;
   showPastReminders: boolean;
   defaultNoteColor: string;
+  // Upstream keeps these two per device; here they belong to the account like the rest.
+  tickChecklistFromOverview: boolean;
+  // "I'm boring": the minimalist icon instead of the mascot.
+  boringMode: boolean;
 }
 
 type UiPatch = Partial<UiPreferences>;
@@ -46,6 +51,10 @@ export class UserPreferencesService {
   constructor(private auth: AuthService) {
     this.ui$ = new BehaviorSubject<UiPreferences>(this.computeUi());
     this.preferences$ = new BehaviorSubject<UserPreferences>(this.compute());
+    let boring: boolean | undefined;
+    this.preferences$.subscribe(value => {
+      if (value.boringMode !== boring) applyBrandIcons(boring = value.boringMode);
+    });
     this.auth.accessChanges$.subscribe(user => {
       this.refresh();
       if (this.auth.isLocal) { this.migrateLegacy(`local:${this.auth.workspace.local?.id || 'local'}`); return; }
@@ -71,7 +80,8 @@ export class UserPreferencesService {
 
   update(patch: Partial<UserPreferences>) {
     const ui: UiPatch = {};
-    for (const key of ['useTwentyFourHourTime', 'moveCompletedChecklistItemsToBottom', 'richLinkPreviews', 'notePreviewTextSize'] as const) {
+    for (const key of ['useTwentyFourHourTime', 'moveCompletedChecklistItemsToBottom', 'richLinkPreviews', 'notePreviewTextSize',
+      'tickChecklistFromOverview', 'boringMode'] as const) {
       if (patch[key] !== undefined) (ui as any)[key] = patch[key];
     }
     void this.updateUi(ui);
@@ -138,7 +148,9 @@ export class UserPreferencesService {
       richLinkPreviews: ui.richLinkPreviews,
       notePreviewTextSize: ui.notePreviewTextSize,
       showPastReminders: local ? local.showPastReminders === true : this.auth.currentUser?.showPastReminders === true,
-      defaultNoteColor: this.auth.defaultNoteColor
+      defaultNoteColor: this.auth.defaultNoteColor,
+      tickChecklistFromOverview: ui.tickChecklistFromOverview,
+      boringMode: ui.boringMode
     };
   }
 

@@ -21,6 +21,9 @@ function harness({native=true,available=true,local=false,httpError,forgetError}=
   if(name==='rxjs')return rx;
   if(name.endsWith('/environment'))return{environment:{apiUrl:'/api'}};
   if(name.endsWith('/note-html'))return{};
+  if(name.endsWith('/shared/ui-preferences'))return require('../shared/ui-preferences');
+  if(name.endsWith('/sign-in-browser'))return{openSignInPage:async()=>false};
+  if(name.endsWith('/setup-token'))return{setupToken:()=>null};
   throw Error(`Unexpected auth dependency: ${name}`);
  }});
  const auth=Object.create(exports.AuthService.prototype);

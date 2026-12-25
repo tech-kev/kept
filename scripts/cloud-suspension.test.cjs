@@ -29,6 +29,9 @@ function harness(platform = 'android', available = true) {
         if (name === 'rxjs') return rx;
         if (name.endsWith('/environment')) return { environment: { apiUrl: 'https://server.test/api' } };
         if (name.endsWith('/note-html')) return {};
+        if (name.endsWith('/shared/ui-preferences')) return require('../shared/ui-preferences');
+        if (name.endsWith('/sign-in-browser')) return { openSignInPage: async () => false };
+        if (name.endsWith('/setup-token')) return { setupToken: () => null };
         throw new Error(`Unexpected dependency: ${name}`);
       }
     });

@@ -1,4 +1,5 @@
 import { codeBlocksToMarkdown } from '../../utils/code-blocks';
+import { openSignInPage } from 'src/app/utils/sign-in-browser';
 import { createNoteHtmlContainer, sanitizeNoteHtml } from '../../utils/note-html';
 import { SharedService } from 'src/app/services/shared.service';
 import { uiText } from 'src/app/i18n/messages';
@@ -141,8 +142,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
   notificationPermission: NotificationPermission | 'unsupported' = 'unsupported';
   notificationPromptDismissed = false;
   isSavingThemePreference = false;
-  useTwentyFourHourTime = false;
-  moveCompletedChecklistItemsToBottom = true;
   richLinkPreviews = true;
   showPastReminders = false;
   savingSharedOrganization = false;
@@ -326,9 +325,11 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.success = uiText('settings.notification_prompt_restored');
   }
 
+  get useTwentyFourHourTime() { return this.preferences.value.useTwentyFourHourTime; }
+  get moveCompletedChecklistItemsToBottom() { return this.preferences.value.moveCompletedChecklistItemsToBottom; }
+
   toggleTwentyFourHourTime(event: Event) {
-    this.useTwentyFourHourTime = (event.target as HTMLInputElement).checked;
-    this.preferences.update({ useTwentyFourHourTime: this.useTwentyFourHourTime });
+    this.preferences.update({ useTwentyFourHourTime: (event.target as HTMLInputElement).checked });
   }
 
   // Fork tech-kev (SOF-88): Dunkles Design und Filter-Button hier statt in der Suchleiste.
@@ -361,8 +362,19 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
 
   toggleMoveCompletedChecklistItems(event: Event) {
-    this.moveCompletedChecklistItemsToBottom = (event.target as HTMLInputElement).checked;
-    this.preferences.update({ moveCompletedChecklistItemsToBottom: this.moveCompletedChecklistItemsToBottom });
+    this.preferences.update({ moveCompletedChecklistItemsToBottom: (event.target as HTMLInputElement).checked });
+  }
+
+  get boringMode() { return this.preferences.value.boringMode; }
+
+  toggleBoringMode(event: Event) {
+    this.preferences.update({ boringMode: (event.target as HTMLInputElement).checked });
+  }
+
+  get tickChecklistFromOverview() { return this.preferences.value.tickChecklistFromOverview; }
+
+  toggleTickChecklistFromOverview(event: Event) {
+    this.preferences.update({ tickChecklistFromOverview: (event.target as HTMLInputElement).checked });
   }
 
   toggleRichLinkPreviews(event: Event) {
@@ -417,8 +429,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   private refreshDisplayPreferences() {
     const value = this.preferences.value;
-    this.useTwentyFourHourTime = value.useTwentyFourHourTime;
-    this.moveCompletedChecklistItemsToBottom = value.moveCompletedChecklistItemsToBottom;
     this.richLinkPreviews = value.richLinkPreviews;
     this.showPastReminders = value.showPastReminders;
     this.notePreviewTextSize = value.notePreviewTextSize;
@@ -483,7 +493,8 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.error = '';
     try {
       const result = await this.authService.startOidcLink();
-      window.location.assign(result.url);
+      // In a Custom Tab this page stays open, so the button must work again if the tab is closed.
+      if (await openSignInPage(result.url)) this.isStartingOidcLink = false;
     } catch (e: any) {
       // Fork tech-kev (SOF-29): the provider is down; password sign-in keeps working.
       this.error = e?.error?.code === 'OIDC_PROVIDER_UNAVAILABLE'

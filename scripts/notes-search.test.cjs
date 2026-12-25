@@ -10,7 +10,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/app/pipes/notes-tools
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true }
 }).outputText, { exports: pipeExports, require(name) {
   if (name.endsWith('/note-search-date')) return require('../shared/note-search-date');
-  if (name === '@angular/core') return { Pipe: () => value => value };
+  if (name === '@angular/core') return { Pipe: () => value => value, Optional: () => () => undefined };
   return {};
 } });
 
@@ -226,3 +226,45 @@ for (const [query, fields] of [
     assert.deepEqual(search([note(1, fields), note(2)], query), [1]);
   });
 }
+
+test('search reuses note text across reads and notices every edit', () => {
+  const first = note(901, { syncId: 'cache-1', noteBody: 'Kitchen renovation quote', checkBoxes: [{ data: 'call plumber' }] });
+  assert.deepEqual(search([first], 'renovation'), [901]);
+  // A fresh read of the library returns new objects with the same text.
+  assert.deepEqual(search([{ ...first }], 'renovaton'), [901], 'a typo still matches a cached note');
+  // Editing a checklist item keeps the item count but must still be found.
+  const edited = { ...first, checkBoxes: [{ data: 'call electrician' }] };
+  assert.deepEqual(search([edited], 'electrician'), [901]);
+  assert.deepEqual(search([edited], 'plumber'), []);
+  assert.deepEqual(search([{ ...edited, noteBody: 'Garden' }], 'kitchen'), []);
+});
+
+test('#id finds that note wherever it is, and other words still narrow it', () => {
+  const notes = [
+    note(156, { noteTitle: 'Trip plan', archived: true }),
+    note(157, { noteTitle: 'Groceries', trashed: true }),
+    note(1560, { noteTitle: 'Trip plan copy' }),
+  ];
+  assert.deepEqual(search(notes, '#156'), [156]);
+  assert.deepEqual(search(notes, '#157'), [157]);
+  assert.deepEqual(search(notes, '#156 #157'), [156, 157]);
+  assert.deepEqual(search(notes, '#156 groceries'), []);
+  assert.deepEqual(search(notes, '#999'), []);
+  // Only a whole #number is an ID.
+  assert.deepEqual(search(notes, 'trip #15x').length, 0);
+});
+
+const linkExports = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/app/utils/note-link.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText, { exports: linkExports, URL, location: { origin: 'https://kept.example.com' }, window: {} });
+
+test('pasted links to this server\'s notes become #id; other links stay', () => {
+  const { noteLinksAsIds, noteLink } = linkExports;
+  assert.equal(noteLink(156), 'https://kept.example.com/?note=156');
+  assert.equal(noteLinksAsIds('https://kept.example.com/?note=156'), '#156');
+  assert.equal(noteLinksAsIds('see https://kept.example.com/binder/Trips?note=42 please'), 'see #42 please');
+  assert.equal(noteLinksAsIds('https://other.example.com/?note=156'), 'https://other.example.com/?note=156');
+  assert.equal(noteLinksAsIds('https://kept.example.com/?note=-3'), 'https://kept.example.com/?note=-3');
+  assert.equal(noteLinksAsIds('https://kept.example.com/settings'), 'https://kept.example.com/settings');
+});

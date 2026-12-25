@@ -45,10 +45,11 @@ try {
       const created=page.getByRole('dialog');
       await created.locator('label').filter({hasText:'Recipient'}).waitFor();
       await created.getByRole('button',{name:'Cancel',exact:true}).click();
-      await page.getByRole('button',{name:'Edit binders',exact:true}).click();
+      // Cancel goes back to Edit binders, which stays open under the sharing dialog.
+      await page.getByPlaceholder('Create new binder').waitFor();
     }
     await page.getByRole('button',{name:/^(Share|People in) Gifts$/}).click();
-    const dialog=page.getByRole('dialog');await dialog.getByText('Everyone in this binder can add their own notes', {exact:false}).waitFor();
+    const dialog=page.getByRole('dialog');await dialog.getByText('People with Edit can add their own notes', {exact:false}).waitFor();
     await dialog.focus();await page.keyboard.press('Shift+Tab');
     assert.equal(await dialog.getByRole('button',{name:'Save',exact:true}).evaluate(element=>element===document.activeElement),true,'keyboard focus stays within the sharing dialog');
     await page.keyboard.press('Tab');

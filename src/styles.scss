@@ -45,11 +45,28 @@ body.light-theme .main {
   color: #202124;
 }
 
-.H:hover {
-  outline: none !important;
-  border-radius: 50% !important;
-  background-color: rgba(232, 234, 237, 0.08) !important;
-  cursor: pointer !important;
+// The round hover highlight on icon buttons. Touch screens keep :hover after a
+// tap until you tap elsewhere, so there it only shows while the finger is down.
+@media (hover: hover) {
+  .H:hover {
+    outline: none !important;
+    border-radius: 50% !important;
+    background-color: rgba(232, 234, 237, 0.08) !important;
+    cursor: pointer !important;
+  }
+  body.light-theme .H:hover {
+    background-color: rgba(60, 64, 67, 0.08) !important;
+  }
+}
+@media (hover: none) {
+  .H:active {
+    outline: none !important;
+    border-radius: 50% !important;
+    background-color: rgba(232, 234, 237, 0.08) !important;
+  }
+  body.light-theme .H:active {
+    background-color: rgba(60, 64, 67, 0.08) !important;
+  }
 }
 
 body.light-theme {
@@ -62,9 +79,6 @@ body.light-theme .main {
   color: #202124;
 }
 
-body.light-theme .H:hover {
-  background-color: rgba(60, 64, 67, 0.08) !important;
-}
 
 .tp-ui-modal[data-theme="basic"] {
   --tp-bg: #2d2e30;
@@ -260,9 +274,6 @@ body.light-theme .main {
   color: #202124;
 }
 
-body.light-theme .H:hover {
-  background-color: rgba(60, 64, 67, 0.08) !important;
-}
 
 body.light-theme *::-webkit-scrollbar-thumb {
   background-color: rgba(60, 64, 67, .3);
@@ -851,7 +862,8 @@ app-navbar .user-pic-container:hover::after {
 
 .icons-container .icons>div,
 .icons-container .icons>button.undo,
-.pin-icon {
+.pin-icon,
+.access-mark {
   appearance: none;
   border: 0;
   background-image: none !important;
@@ -864,7 +876,8 @@ app-navbar .user-pic-container:hover::after {
 
 .icons-container .icons>div::after,
 .icons-container .icons>button.undo::after,
-.pin-icon::after {
+.pin-icon::after,
+.access-mark::after {
   background-color: #5f6368;
   content: "";
   height: 18px;
@@ -877,7 +890,8 @@ app-navbar .user-pic-container:hover::after {
 
 .icons-container .icons>div:hover,
 .icons-container .icons>button.undo:hover,
-.pin-icon:hover {
+.pin-icon:hover,
+.access-mark:hover {
   opacity: 0.87 !important;
 }
 
@@ -886,7 +900,9 @@ app-navbar .user-pic-container:hover::after {
 }
 
 body:not(.light-theme) .icons-container .icons>div:not(.disabled)::after,
-body:not(.light-theme) .icons-container .icons>button.undo:not(:disabled)::after {
+body:not(.light-theme) .icons-container .icons>button.undo:not(:disabled)::after,
+body:not(.light-theme) .pin-icon::after,
+body:not(.light-theme) .access-mark::after {
   background-color: #bdc1c6;
 }
 
@@ -970,6 +986,29 @@ body:not(.light-theme) app-input .text-format-trigger:not(:disabled) {
 .pin-icon.pinned::after {
   -webkit-mask: url(/assets/images/svg/pin-pinned.svg) center / contain no-repeat;
   mask: url(/assets/images/svg/pin-pinned.svg) center / contain no-repeat;
+}
+
+// The view-only book (#138) wherever an icon says View only. It sits in a
+// Material Symbols slot, so it takes that slot's size and colour.
+.material-symbols-outlined.view-only-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  -webkit-mask: url(/assets/images/svg/view-only.svg) center / contain no-repeat;
+  mask: url(/assets/images/svg/view-only.svg) center / contain no-repeat;
+}
+
+// The note's View only and Can edit marks (#138), drawn like the pin.
+.access-mark.view-only::after {
+  -webkit-mask: url(/assets/images/svg/view-only.svg) center / contain no-repeat;
+  mask: url(/assets/images/svg/view-only.svg) center / contain no-repeat;
+}
+
+.access-mark.can-edit::after {
+  -webkit-mask: url(/assets/images/svg/can-edit.svg) center / contain no-repeat;
+  mask: url(/assets/images/svg/can-edit.svg) center / contain no-repeat;
 }
 
 body.light-theme [data-tooltip="true"] {
@@ -1572,8 +1611,9 @@ app-input .editor-link-preview-title {
   font-weight: 500;
 }
 
+// Domain and buttons follow the note's ink on coloured notes (--note-ink-muted).
 app-input .editor-link-preview-domain {
-  color: #9aa0a6;
+  color: var(--note-ink-muted, #9aa0a6);
   font-size: 11px;
   margin-top: 2px;
 }
@@ -1583,7 +1623,7 @@ app-input .editor-link-preview-action {
   background: transparent;
   border: 1px solid transparent;
   border-radius: 4px;
-  color: #9aa0a6;
+  color: var(--note-ink-muted, #9aa0a6);
   cursor: pointer;
   display: inline-flex;
   flex-shrink: 0;
@@ -1652,13 +1692,13 @@ app-input .editor-link-preview-remove .material-symbols-outlined {
 
 .light-theme app-input .editor-link-preview-domain,
 .light-theme app-input .editor-link-preview-action {
-  color: #5f6368;
+  color: var(--note-ink-muted, #5f6368);
 }
 
 .light-theme app-input .editor-link-preview-action:hover {
   background: rgb(60 64 67 / 8%);
   border-color: rgb(60 64 67 / 28%);
-  color: #202124;
+  color: var(--note-ink, #202124);
 }
 
 .light-theme app-input .editor-link-preview-remove {
@@ -3616,13 +3656,14 @@ app-notes .modal:has(.reminder-place-dialog, .reminder-picker) {
 // Opt in only on note surfaces; shared menus keep their theme styling.
 // Scoped !important declarations override Angular-encapsulated fixed colors.
 body [data-note-ink] {
+  --note-ink-muted: color-mix(in srgb, var(--note-ink) 78%, transparent);
   --note-link-actions-opacity: 1;
   --note-link-background: transparent;
   --note-link-hover: color-mix(in srgb, var(--note-ink) 8%, transparent);
 
   .icons-container .icons > div::after,
   .icons-container .icons > button.undo::after,
-  .pin-icon::after { background-color: var(--note-ink) !important; }
+  .pin-icon::after, .access-mark::after { background-color: var(--note-ink) !important; }
 
   .icons-container .icons > .alarm-active::after {
     background-color: var(--note-ink) !important;
@@ -3883,6 +3924,11 @@ pre.kept-code .kept-code-input {
 }
 
 app-input .kept-code-leading-line { min-height: 24px; cursor: text; }
+
+// "I'm boring": the lockup matching the theme.
+.kept-lockup { display: block; width: auto; }
+body.light-theme .kept-lockup-dark,
+body:not(.light-theme) .kept-lockup-light { display: none !important; }
 
 // Fork tech-kev (SOF-84, SOF-90): Schrift und Link-Vorschauen wie in Google Keep.
 @import "./assets/scss/fork-keep-look.scss";

@@ -12,6 +12,8 @@ export interface UiPreferences {
   reminderPresets: ReminderPreset[];
   reminderTimeSlots: ReminderTimeSlots;
   reminderMoveToTop: boolean;
+  tickChecklistFromOverview: boolean;
+  boringMode: boolean;
 }
 export const UI_PREFERENCE_DEFAULTS: Readonly<UiPreferences>;
 export function normalizeUiPreferences(value: unknown): Partial<UiPreferences>;

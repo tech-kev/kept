@@ -32,21 +32,21 @@ const CapacitorApp = registerPlugin<CapacitorAppPlugin>('App');
       <router-outlet></router-outlet>
       @if (auth.cloudSuspensionNotice$ | async; as notice) {
         <aside class="subscription-notice" role="status">
-          <span>This server’s Kept Cloud plan has ended, so it’s paused.</span>
+          <span>{{ 'login.this_server_s_kept_cloud_plan_has_ended_so_it_s_paused' | translate }}</span>
           @if (notice.accountUrl) {
-            <a [href]="notice.accountUrl" target="_blank" rel="noopener noreferrer">Manage account</a>
+            <a [href]="notice.accountUrl" target="_blank" rel="noopener noreferrer">{{ 'app.manage_account' | translate }}</a>
           }
-          <button type="button" aria-label="Dismiss paused-server notice" (click)="auth.dismissCloudSuspensionNotice()">×</button>
+          <button type="button" [attr.aria-label]="'app.dismiss_paused_server_notice' | translate" (click)="auth.dismissCloudSuspensionNotice()">×</button>
         </aside>
       }
       <app-reminder-notification></app-reminder-notification>
       @if (notificationPromptVisible) {
-        <div class="notification-permission-card" role="region" aria-label="Notification permission prompt">
-          <button type="button" class="notification-permission-close" aria-label="Dismiss notification prompt"
+        <div class="notification-permission-card" role="region" [attr.aria-label]="'app.notification_permission_prompt' | translate">
+          <button type="button" class="notification-permission-close" [attr.aria-label]="'app.dismiss_notification_prompt' | translate"
             (click)="dismissNotificationPrompt()">×</button>
-          <div class="notification-permission-title">Enable notifications?</div>
-          <p>Kept can send reminder alerts and important notification updates from this device.</p>
-          <button type="button" class="notification-permission-enable" (click)="enableNotifications()">Enable</button>
+          <div class="notification-permission-title">{{ 'app.enable_notifications' | translate }}</div>
+          <p>{{ 'app.notification_permission_description' | translate }}</p>
+          <button type="button" class="notification-permission-enable" (click)="enableNotifications()">{{ 'push_notification.enable' | translate }}</button>
         </div>
       }
     `,

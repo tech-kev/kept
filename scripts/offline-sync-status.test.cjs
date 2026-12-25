@@ -219,6 +219,8 @@ test('older cached account preferences settle after normalization instead of con
     if (name.endsWith('/i18n/messages')) return require('../test-support/i18n.cjs');
     if (name === '@angular/core') return { Injectable: () => target => target };
     if (name === '@angular/common/http' || name === '@capacitor/core' || name.endsWith('/note-html')) return {};
+    if (name.endsWith('/sign-in-browser')) return { openSignInPage: async () => false };
+    if (name.endsWith('/setup-token')) return { setupToken: () => null };
     if (name === 'rxjs') return rx;
     if (name.endsWith('/environment')) return { environment: { apiUrl: '/api' } };
     // Fork tech-kev (SOF-136): account-wide UI preferences (SOF-106).

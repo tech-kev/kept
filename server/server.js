@@ -30,6 +30,7 @@ const { generateSecret, verifySync, generateURI } = require('otplib');
 const qrcode = require('qrcode');
 const { sanitizeNoteHtml, sanitizeNoteContent, safeUrl } = require('./note-html');
 const { withoutTakeoutSourceFields, cleanImportedMetadata } = require('./takeout-metadata');
+const { noteColour, clearLegacyDefaultColours } = require('./note-colour');
 const { createWorkspaceSync } = require('./workspace-sync');
 const { createBinderSharing } = require('./binder-sharing');
 const { createWorkspaceImport } = require('./workspace-import');
@@ -133,6 +134,13 @@ function verifySetupToken(provided) {
   const b = Buffer.from(SETUP_TOKEN);
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
+}
+
+// Both ways to finish setup, creating the first account and restoring a
+// backup, take the setup token when one is configured.
+const SETUP_TOKEN_REQUIRED = 'A valid setup token is required to complete initial setup.';
+function setupTokenAccepted(req) {
+  return !SETUP_TOKEN || verifySetupToken(req.get('X-Kept-Setup-Token'));
 }
 
 function verifyMetricsToken(provided) {
@@ -638,6 +646,7 @@ function sendJsonWithPerf(res, trace, payload) {
 }
 
 
+const remindersGivenSyncIds = [];
 async function init() {
   await run('PRAGMA journal_mode = WAL');
   await run('PRAGMA foreign_keys = ON');
@@ -697,6 +706,13 @@ async function init() {
   }
   if (!userColumns.some(column => column.name === 'showPastReminders')) {
     await run(`ALTER TABLE users ADD COLUMN showPastReminders INTEGER NOT NULL DEFAULT 0`);
+  }
+  // Display choices that used to be saved per device follow the account.
+  if (!userColumns.some(column => column.name === 'useTwentyFourHourTime')) {
+    await run(`ALTER TABLE users ADD COLUMN useTwentyFourHourTime INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!userColumns.some(column => column.name === 'moveCompletedChecklistItemsToBottom')) {
+    await run(`ALTER TABLE users ADD COLUMN moveCompletedChecklistItemsToBottom INTEGER NOT NULL DEFAULT 1`);
   }
   if (!userColumns.some(column => column.name === 'language')) {
     await run(`ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT 'system'`);
@@ -1074,6 +1090,9 @@ async function init() {
     await run(`ALTER TABLE reminders ADD COLUMN lwwOperationId TEXT NOT NULL DEFAULT ''`);
   }
   const remindersWithoutSyncIds = await all(`SELECT id FROM reminders WHERE syncId IS NULL OR syncId = ''`);
+  // Smart Capture used to save reminders like these, which the phone apps never
+  // received. Once the sync log exists (below), record them so they arrive.
+  remindersGivenSyncIds.push(...remindersWithoutSyncIds.map(reminder => reminder.id));
   for (const reminder of remindersWithoutSyncIds) {
     await run(
       `UPDATE reminders
@@ -1110,6 +1129,10 @@ async function init() {
   await run(`CREATE INDEX IF NOT EXISTS notes_owner_idx ON notes(ownerUserId, trashed)`);
   await run(`CREATE INDEX IF NOT EXISTS note_collaborators_user_idx ON note_collaborators(userId, noteId)`);
   await run(`CREATE INDEX IF NOT EXISTS note_collaborators_note_idx ON note_collaborators(noteId)`);
+  // People a note is shared with directly can edit it, or only view it (#138).
+  if (!(await all('PRAGMA table_info(note_collaborators)')).some(column => column.name === 'access')) {
+    await run(`ALTER TABLE note_collaborators ADD COLUMN access TEXT NOT NULL DEFAULT 'edit'`);
+  }
   await run(`
     CREATE TABLE IF NOT EXISTS note_attachments (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1172,6 +1195,10 @@ async function init() {
   await run(`CREATE INDEX IF NOT EXISTS sync_changes_user_sequence_idx ON sync_changes(userId, sequence)`);
   // Per-resource pruning (quota mode, encrypted-note history purge).
   await run(`CREATE INDEX IF NOT EXISTS sync_changes_user_resource_idx ON sync_changes(userId, resourceType, resourceSyncId, sequence)`);
+  for (const id of remindersGivenSyncIds.splice(0)) {
+    const reminder = await get('SELECT * FROM reminders WHERE id = ?', [id]);
+    if (reminder) await recordReminderSyncChange(reminder, 'upsert');
+  }
   await binderSharing.init();
   await sharedOrganization.init();
   await backfillImportedNoteLabels();
@@ -1183,6 +1210,9 @@ async function init() {
       PRIMARY KEY (noteId, userId)
     )
   `);
+  if (!(await all('PRAGMA table_info(note_collaborator_rejoin_grants)')).some(column => column.name === 'access')) {
+    await run(`ALTER TABLE note_collaborator_rejoin_grants ADD COLUMN access TEXT NOT NULL DEFAULT 'edit'`);
+  }
   await run(`
     CREATE TABLE IF NOT EXISTS update_dismissals (
       userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1272,6 +1302,7 @@ async function init() {
   await browserSessions.init();
   await workspaceSync.init();
   await cleanImportedMetadata({ get, run, withDatabaseTransaction });
+  await clearLegacyDefaultColours({ all, run, getAppSetting, setAppSetting, serverLwwStamp, recordNoteSyncChange });
   if (STORAGE_QUOTA_BYTES) {
     await run('CREATE INDEX IF NOT EXISTS sync_changes_resource_idx ON sync_changes(userId,resourceType,resourceSyncId,sequence)');
     await run(`DELETE FROM sync_changes WHERE sequence NOT IN
@@ -1326,6 +1357,8 @@ function publicUser(user) {
     avatarDataUrl: user.avatarDataUrl || '',
     avatarPreset: user.avatarPreset || 'cat',
     showPastReminders: !!user.showPastReminders,
+    useTwentyFourHourTime: !!user.useTwentyFourHourTime,
+    moveCompletedChecklistItemsToBottom: user.moveCompletedChecklistItemsToBottom !== 0,
     inheritSharedLabels: user.inheritSharedLabels !== 0,
     inheritSharedBinders: user.inheritSharedBinders !== 0,
     uiPreferences: normalizeUiPreferences(user.uiPreferences), // Fork tech-kev (SOF-106)
@@ -1408,11 +1441,15 @@ function randomAvatarPreset() {
   return presets[Math.floor(Math.random() * presets.length)];
 }
 
-const SESSION_TTL_DAYS = Number(process.env.KEPT_SESSION_TTL_DAYS || 30);
+// A session ends after this many days without being used. Each use moves the
+// end date forward, at most once a day per session so requests don't all write.
+const SESSION_TTL_DAYS = Number(process.env.KEPT_SESSION_TTL_DAYS || 90);
+const SESSION_TTL_MS = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
+const SESSION_RENEW_AFTER_MS = Math.min(24 * 60 * 60 * 1000, SESSION_TTL_MS / 2);
 async function createSession(user) {
   const token = randomHex(32);
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
   await run(
     'INSERT INTO sessions (token, userId, createdAt, expiresAt) VALUES (?, ?, ?, ?)',
     [token, user.id, now.toISOString(), expiresAt]
@@ -1422,7 +1459,7 @@ async function createSession(user) {
 
 const browserSessions = createBrowserSessions({
   dataDir, run, get, resolveSessionFromToken, createSession, publicUser,
-  ttlMs: SESSION_TTL_DAYS * 24 * 60 * 60 * 1000
+  ttlMs: SESSION_TTL_MS, renewAfterMs: SESSION_RENEW_AFTER_MS
 });
 
 const binderSharing = createBinderSharing({ run,get,all,appendSyncChange,serverLwwStamp,compareLwwStamp,broadcastRealtime,moveNoteToTopForUsers,recordAttachmentSyncChange,recordReminderSyncChange });
@@ -1784,6 +1821,7 @@ function canonicalizeNotePayload(payload) {
   const content = sanitizeNoteContent(payload);
   return {
     ...content,
+    ...(content.bgColor !== undefined ? { bgColor: noteColour(content.bgColor) } : {}),
     extraFields: { ...noteExtraFields(payload), pattern: content.pattern },
     noteBody: canonicalizeNoteHtmlImages(content.noteBody),
     images: canonicalizeNoteImages(content.images),
@@ -1922,6 +1960,7 @@ function dbNoteToApi(row) {
     trashed: Boolean(row.trashed),
     trashedAt: row.trashedAt || '',
     sortOrder: Number(row.effectiveSortOrder || row.sortOrder || row.id || 0),
+    viewOnly: Boolean(row.viewOnly),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     lwwPhysicalMs: Number(row.lwwPhysicalMs || 0),
@@ -2276,6 +2315,7 @@ function dbNoteToCard(row, options = {}) {
     trashed: Boolean(row.trashed),
     trashedAt: row.trashedAt || '',
     sortOrder: Number(row.effectiveSortOrder || row.sortOrder || row.id || 0),
+    viewOnly: Boolean(row.viewOnly),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     lwwPhysicalMs: Number(row.lwwPhysicalMs || 0),
@@ -2361,6 +2401,7 @@ async function accessibleNoteSummaryRows(userId, options = {}) {
       SELECT notes.*, ${sharedOrganization.fields(userId)},
              COALESCE(pos.sortOrder, notes.sortOrder, notes.id) AS effectiveSortOrder,
              CASE WHEN user_pins.noteId IS NOT NULL THEN 1 ELSE 0 END AS userPinned,
+             ${viewOnlySql('access')} AS viewOnly,
              (SELECT GROUP_CONCAT(nc.userId) FROM note_collaborators nc WHERE nc.noteId = notes.id) AS collaboratorIds,
              (SELECT GROUP_CONCAT(na.originalName, ' ') FROM note_attachments na WHERE na.noteId = notes.id) AS attachmentNames
       FROM notes
@@ -2690,6 +2731,9 @@ async function validateKeptActionPlan(userId, transcript, actionPlan) {
       note = null;
     }
     if (action.noteId && !note) errors.push(`${label}.noteId is not accessible.`);
+    if ((action.type === 'append_to_note' || action.type === 'add_checklist_items') && note?.viewOnly) {
+      errors.push(`${label}.noteId is view only.`);
+    }
     if (action.type === 'share_note' && note && note.ownerUserId !== userId) {
       errors.push(`${label}.noteId must be owned by you to share it.`);
     }
@@ -2781,7 +2825,7 @@ async function smartCreateNote(userId, action, options = {}) {
 	      userId,
 	      content.noteTitle,
 	      content.noteBody,
-	      String(action.bgColor ?? (await get('SELECT defaultNoteColor FROM users WHERE id = ?', [userId]))?.defaultNoteColor ?? ''),
+	      noteColour(String(action.bgColor ?? (await get('SELECT defaultNoteColor FROM users WHERE id = ?', [userId]))?.defaultNoteColor ?? '')),
 	      JSON.stringify(content.checkBoxes),
       isTodo ? 1 : 0,
       JSON.stringify(labels),
@@ -2797,6 +2841,7 @@ async function smartCreateNote(userId, action, options = {}) {
 async function smartAppendToNote(userId, noteId, text) {
   const note = await getAccessibleNote(noteId, userId);
   if (!note) throw new Error(`Note ${noteId} is not accessible.`);
+  if (note.viewOnly) throw new Error(`Note ${noteId} is view only.`);
   // Writing here would put plaintext into an encrypted note.
   if (isEncryptedLock(note)) throw new Error(`Note ${noteId} is encrypted; unlock it in Kept to add to it.`);
   const separator = note.noteBody && String(note.noteBody).trim() ? '<br>' : '';
@@ -2813,6 +2858,7 @@ async function smartAppendToNote(userId, noteId, text) {
 async function smartAddChecklistItems(userId, noteId, items) {
   const note = await getAccessibleNote(noteId, userId);
   if (!note) throw new Error(`Note ${noteId} is not accessible.`);
+  if (note.viewOnly) throw new Error(`Note ${noteId} is view only.`);
   // Writing here would put plaintext into an encrypted note.
   if (isEncryptedLock(note)) throw new Error(`Note ${noteId} is encrypted; unlock it in Kept to add to it.`);
   const current = parseJson(note.checkBoxes || '[]', []);
@@ -2877,12 +2923,16 @@ async function smartSetReminder(userId, action, fallbackNoteId) {
   const scheduleChanged = existing ? reminderScheduleDefinitionChanged(existing, nextSchedule) : false;
   const scheduleVersion = existing ? Number(existing.scheduleVersion || 1) + (scheduleChanged ? 1 : 0) : 1;
   const scheduleAnchorAtUtc = scheduleChanged ? dueAtUtc : (existing?.scheduleAnchorAtUtc || existing?.dueAtUtc || dueAtUtc);
+  // A sync id and stamp like any other reminder, so the phone apps' synced
+  // copies receive it (recordReminderSyncChange below needs both).
+  const stamp = serverLwwStamp();
   const reminder = await get(
     `INSERT INTO reminders
-       (noteId, userId, dueAtUtc, timezone, repeatRule, status, title, body, imageUrl, locationName, latitude, longitude, radiusMeters, locationTrigger, scheduleVersion, scheduleAnchorAtUtc, createdAt, updatedAt)
-     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       (noteId, userId, dueAtUtc, timezone, repeatRule, status, title, body, imageUrl, locationName, latitude, longitude, radiusMeters, locationTrigger, scheduleVersion, scheduleAnchorAtUtc, createdAt, updatedAt, syncId, lwwPhysicalMs, lwwLogical, lwwDeviceId, lwwOperationId)
+     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(userId, noteId) DO UPDATE SET
        userId = excluded.userId,
+       syncId = COALESCE(NULLIF(reminders.syncId, ''), excluded.syncId),
        dueAtUtc = excluded.dueAtUtc,
        timezone = excluded.timezone,
        repeatRule = excluded.repeatRule,
@@ -2901,7 +2951,11 @@ async function smartSetReminder(userId, action, fallbackNoteId) {
        scheduleVersion = reminders.scheduleVersion + CASE
          WHEN reminders.dueAtUtc IS NOT excluded.dueAtUtc OR reminders.timezone IS NOT excluded.timezone OR reminders.repeatRule IS NOT excluded.repeatRule
          THEN 1 ELSE 0 END,
-       updatedAt = excluded.updatedAt
+       updatedAt = excluded.updatedAt,
+       lwwPhysicalMs = excluded.lwwPhysicalMs,
+       lwwLogical = excluded.lwwLogical,
+       lwwDeviceId = excluded.lwwDeviceId,
+       lwwOperationId = excluded.lwwOperationId
      RETURNING *`,
     [
       noteId || null,
@@ -2920,10 +2974,17 @@ async function smartSetReminder(userId, action, fallbackNoteId) {
       scheduleVersion,
       scheduleAnchorAtUtc,
       now,
-      now
+      now,
+      `reminder-${crypto.randomUUID()}`,
+      stamp.physicalMs,
+      stamp.logical,
+      stamp.deviceId,
+      stamp.operationId
     ]
   );
-  return reminder || await get('SELECT * FROM reminders WHERE id = ?', [existing?.id]);
+  const saved = reminder || await get('SELECT * FROM reminders WHERE id = ?', [existing?.id]);
+  await recordReminderSyncChange(saved, 'upsert');
+  return saved;
 }
 
 async function smartShareNote(userId, noteId, userIds) {
@@ -3043,6 +3104,7 @@ function encodeNotesCursor(row) {
   return Buffer.from(JSON.stringify({
     pinned: Number(pinned || 0),
     sortOrder: Number(row.effectiveSortOrder || row.sortOrder || row.id || 0),
+    viewOnly: Boolean(row.viewOnly),
     id: Number(row.id)
   })).toString('base64url');
 }
@@ -3361,13 +3423,22 @@ function clearTotpFailures(userId) { totpFailures.delete(userId); }
 
 async function resolveSessionFromToken(token) {
   if (!token) return null;
-  return await get(
+  const now = Date.now();
+  const session = await get(
     `SELECT users.*, sessions.expiresAt AS sessionExpiresAt FROM sessions
      JOIN users ON users.id = sessions.userId
      WHERE sessions.token = ? AND users.enabled = 1
        AND (sessions.expiresAt IS NULL OR sessions.expiresAt > ?)`,
-    [token, new Date().toISOString()]
+    [token, new Date(now).toISOString()]
   );
+  const expires = Date.parse(session?.sessionExpiresAt || '');
+  // Renew a session that's been used, and bring one in if the server's
+  // session length was shortened since it was last renewed.
+  if (Number.isFinite(expires) && (expires < now + SESSION_TTL_MS - SESSION_RENEW_AFTER_MS || expires > now + SESSION_TTL_MS)) {
+    session.sessionExpiresAt = new Date(now + SESSION_TTL_MS).toISOString();
+    await run('UPDATE sessions SET expiresAt = ? WHERE token = ?', [session.sessionExpiresAt, token]);
+  }
+  return session;
 }
 
 function mcpTokenHash(token) {
@@ -3501,6 +3572,7 @@ async function getAccessibleNote(noteId, userId) {
      COALESCE(pos.sortOrder, notes.sortOrder, notes.id) AS effectiveSortOrder,
      CASE WHEN user_pins.noteId IS NOT NULL THEN 1 ELSE 0 END AS userPinned,
      COALESCE(view_state.completedChecklistCollapsed, 0) AS completedChecklistCollapsed,
+     ${viewOnlySql('note_collaborators')} AS viewOnly,
      lastEditor.displayName AS lastEditorDisplayName FROM notes
      LEFT JOIN note_collaborators ON note_collaborators.noteId = notes.id AND note_collaborators.userId = ?
      LEFT JOIN user_pins ON user_pins.noteId = notes.id AND user_pins.userId = ?
@@ -3512,15 +3584,63 @@ async function getAccessibleNote(noteId, userId) {
   );
 }
 
+// Whether the person in the given note_collaborators row may only view the
+// note (#138). Owners can always edit.
+// Whichever access is broader wins: a direct Edit share, or a binder this
+// person owns or is an Edit member of, lets them edit.
+function viewOnlySql(alias) {
+  return `CASE WHEN ${alias}.userId <> notes.ownerUserId
+    AND NOT (${alias}.directShare = 1 AND ${alias}.access <> 'view')
+    AND NOT EXISTS (SELECT 1 FROM binder_note_grants view_grant JOIN binders view_binder ON view_binder.id = view_grant.binderId
+      LEFT JOIN binder_members view_member ON view_member.binderId = view_grant.binderId AND view_member.userId = view_grant.userId
+      WHERE view_grant.noteId = notes.id AND view_grant.userId = ${alias}.userId
+        AND (view_binder.userId = view_grant.userId OR COALESCE(view_member.access, 'edit') <> 'view'))
+    THEN 1 ELSE 0 END`;
+}
+
+const VIEW_ONLY_ERROR = 'This note is view only.';
+
+// What a viewer's save may change: only their own pin. Anything else that
+// differs from the stored note is an edit, and is refused.
+function viewerChangesContent(note, next) {
+  const stored = canonicalizeNotePayload(dbNoteToApi(note));
+  return ['noteTitle', 'noteBody', 'bgColor', 'bgImage', 'checkBoxes', 'images', 'isCbox', 'encryptedContent', 'trashed']
+    .some(field => next[field] !== undefined && JSON.stringify(next[field] ?? null) !== JSON.stringify(stored[field] ?? null));
+}
+
+// A viewer's save that changes nothing but their own pin.
+async function saveViewerPin(note, userId, pinned) {
+  if (pinned) await run('INSERT OR IGNORE INTO user_pins (userId, noteId) VALUES (?, ?)', [userId, note.id]);
+  else await run('DELETE FROM user_pins WHERE userId = ? AND noteId = ?', [userId, note.id]);
+  await recordNoteSyncChange(note.id, 'upsert', [userId]);
+  broadcastRealtime([userId], { type: 'notes-changed', action: 'updated', noteId: note.id });
+}
+
 async function getOwnedNote(noteId, userId) {
   return await get('SELECT * FROM notes WHERE id = ? AND ownerUserId = ?', [noteId, userId]);
+}
+
+// What a binder gives someone on a note in it (#138): its owner and Edit
+// members can edit, View members can only view. Edit wins if there are several.
+function binderAccessSql(noteIdSql, userIdSql) {
+  return `(SELECT MIN(CASE WHEN grant_binder.userId = grant_row.userId OR COALESCE(grant_member.access, 'edit') <> 'view' THEN 'edit' ELSE 'view' END)
+    FROM binder_note_grants grant_row JOIN binders grant_binder ON grant_binder.id = grant_row.binderId
+    LEFT JOIN binder_members grant_member ON grant_member.binderId = grant_row.binderId AND grant_member.userId = grant_row.userId
+    WHERE grant_row.noteId = ${noteIdSql} AND grant_row.userId = ${userIdSql})`;
+}
+
+// A person's own share of the note: View only when it was shared directly as
+// View. A binder's access comes separately, as binderAccess; broader wins.
+function directCollaboratorAccess(row) {
+  return row.access === 'view' && (!row.sharedViaBinder || row.directShare) ? 'view' : 'edit';
 }
 
 async function getCollaboratorsForNote(noteId) {
   const rows = await all(
     `SELECT users.id, users.username, users.displayName, users.avatarDataUrl, users.avatarPreset,
-       note_collaborators.directShare, (SELECT b.name FROM binder_note_grants g JOIN binders b ON b.id = g.binderId
-         WHERE g.noteId = note_collaborators.noteId AND g.userId = users.id) AS sharedViaBinder
+       note_collaborators.directShare, note_collaborators.access, (SELECT b.name FROM binder_note_grants g JOIN binders b ON b.id = g.binderId
+         WHERE g.noteId = note_collaborators.noteId AND g.userId = users.id) AS sharedViaBinder,
+       ${binderAccessSql('note_collaborators.noteId', 'users.id')} AS binderAccess
      FROM note_collaborators
      JOIN users ON users.id = note_collaborators.userId
      WHERE note_collaborators.noteId = ?
@@ -3529,6 +3649,8 @@ async function getCollaboratorsForNote(noteId) {
   );
   return rows.map(u => ({
     ...publicCollaborator(u), directShare:!!u.directShare, sharedViaBinder:u.sharedViaBinder || undefined,
+    binderAccess: u.sharedViaBinder ? (u.binderAccess || 'edit') : undefined,
+    access: directCollaboratorAccess(u),
     online: realtimeClients.has(u.id)
   }));
 }
@@ -3554,7 +3676,8 @@ async function hydrateNoteUserFields(rows, requesterUserId) {
   );
   const userMap = new Map(userRows.map(user => [user.id, user]));
   const noteIds = rows.map(row => row.id);
-  const sharing = new Map((await all(`SELECT c.noteId,c.userId,c.directShare,b.name AS sharedViaBinder
+  const sharing = new Map((await all(`SELECT c.noteId,c.userId,c.directShare,c.access,b.name AS sharedViaBinder,
+    ${binderAccessSql('c.noteId', 'c.userId')} AS binderAccess
     FROM note_collaborators c LEFT JOIN binder_note_grants g ON g.noteId = c.noteId AND g.userId = c.userId
     LEFT JOIN binders b ON b.id = g.binderId WHERE c.noteId IN (${noteIds.map(()=>'?').join(',')})`,noteIds))
     .map(row => [`${row.noteId}:${row.userId}`,row]));
@@ -3575,10 +3698,13 @@ async function hydrateNoteUserFields(rows, requesterUserId) {
     row.collaborators = JSON.stringify(collabIds.map(id => {
       const user = userMap.get(id);
       if (!user) return null;
+      const share = sharing.get(`${row.id}:${user.id}`) || {};
       return {
         id: user.id,
-        directShare: sharing.get(`${row.id}:${user.id}`)?.directShare !== 0,
-        sharedViaBinder: sharing.get(`${row.id}:${user.id}`)?.sharedViaBinder || undefined,
+        directShare: share.directShare !== 0,
+        sharedViaBinder: share.sharedViaBinder || undefined,
+        binderAccess: share.sharedViaBinder ? (share.binderAccess || 'edit') : undefined,
+        access: directCollaboratorAccess({ ...share, directShare: share.directShare !== 0 }),
         username: user.username,
         displayName: user.displayName,
         avatarDataUrl: user.id === me ? '' : (user.avatarDataUrl || ''),
@@ -3745,8 +3871,10 @@ async function broadcastPresenceUpdate(noteId) {
   broadcastRealtime(recipients, { type: 'presence-update', noteId, activeEditors });
 }
 
+let realtimeServer = null;
 function setupRealtime() {
   const wss = new WebSocketServer({ server, path: '/api/realtime', maxPayload: 64 * 1024 });
+  realtimeServer = wss;
   // Fork tech-kev (SOF-168): drop sockets that stopped answering pings, such as
   // an app frozen in the background, and keep idle ones alive through proxies.
   const heartbeat = setInterval(() => {
@@ -4280,9 +4408,7 @@ app.post('/api/setup/admin', setupLimiter, asyncRoute(async (req, res) => {
   // up) rather than by whoever reaches the instance's URL first. Ordinary
   // self-hosting without this env var is unaffected. The token is never
   // logged, and is useless again the moment row.count > 0 above.
-  if (SETUP_TOKEN && !verifySetupToken(req.get('X-Kept-Setup-Token'))) {
-    return res.status(403).json({ error: 'A valid setup token is required to complete initial setup.' });
-  }
+  if (!setupTokenAccepted(req)) return res.status(403).json({ error: SETUP_TOKEN_REQUIRED });
 
   const { totpSecret, totpToken, ...userData } = req.body;
   let backupCodes = null;
@@ -4309,6 +4435,7 @@ app.post('/api/setup/restore', setupLimiter, asyncRoute(async (req, res, next) =
   // exclusive database lock in case account setup raced the upload.
   if (process.env.KEPT_ALLOW_RESTORE !== '1') return res.status(403).json({ error: 'Restore is disabled. Set KEPT_ALLOW_RESTORE=1 on the server to enable.' });
   if ((await get('SELECT COUNT(*) AS count FROM users')).count > 0) return res.status(403).json({ error: 'Initial setup already complete.' });
+  if (!setupTokenAccepted(req)) return res.status(403).json({ error: SETUP_TOKEN_REQUIRED });
   if (restoreInProgress) return res.status(409).json({ error: 'Another restore is already in progress.' });
   fs.mkdirSync(path.join(dataDir, 'backups'), { recursive: true });
   restoreInProgress = true;
@@ -4330,6 +4457,8 @@ app.post('/api/setup/restore', setupLimiter, asyncRoute(async (req, res, next) =
     replacements = await fullBackup.stageReplacements({ stage, dbPath, uploadDir, attachmentDir, vapidPath, ...prepared });
     await withDatabaseExclusive(async setConnection => {
       if ((await get('SELECT COUNT(*) AS count FROM users')).count > 0) throw Object.assign(new Error('Initial setup already complete.'), { status: 403 });
+      // A token can expire during a long upload.
+      if (!setupTokenAccepted(req)) throw Object.assign(new Error(SETUP_TOKEN_REQUIRED), { status: 403 });
       await new Promise((resolve, reject) => db.close(error => error ? reject(error) : resolve()));
       const previousVapidKeys = vapidKeys;
       try {
@@ -4505,7 +4634,7 @@ app.patch('/api/users/me/preferences', requireAuth, asyncRoute(async (req, res) 
   if (req.body.defaultNoteColor !== undefined) {
     const color = req.body.defaultNoteColor;
     if (typeof color !== 'string' || (color !== '' && !/^#[0-9a-f]{6}$/i.test(color))) return res.status(400).json({ error: 'Invalid default note colour.' });
-    assignments.push('defaultNoteColor = ?'); params.push(color.toLowerCase());
+    assignments.push('defaultNoteColor = ?'); params.push(noteColour(color.toLowerCase()));
   }
   if (req.body.language !== undefined) {
     const language = normalizeLanguage(req.body.language);
@@ -4536,7 +4665,7 @@ app.patch('/api/users/me/preferences', requireAuth, asyncRoute(async (req, res) 
     assignments.push('showPastReminders = ?');
     params.push(req.body.showPastReminders ? 1 : 0);
   }
-  for (const field of ['inheritSharedLabels', 'inheritSharedBinders']) {
+  for (const field of ['inheritSharedLabels', 'inheritSharedBinders', 'useTwentyFourHourTime', 'moveCompletedChecklistItemsToBottom']) {
     if (req.body[field] === undefined) continue;
     if (typeof req.body[field] !== 'boolean') return res.status(400).json({ error: `${field} must be a boolean.` });
     assignments.push(`${field} = ?`); params.push(Number(req.body[field]));
@@ -5295,7 +5424,7 @@ app.get('/api/binders', requireAuth, asyncRoute(async (req,res) => {
     if (req.query.includeSharing === '1') {
       // Edit-binder previews only expose this person's own sharing choices.
       // Send each profile once, even when it belongs to several binders.
-      result.memberships = await all(`SELECT m.binderId,m.userId FROM binder_members m
+      result.memberships = await all(`SELECT m.binderId,m.userId,m.access FROM binder_members m
         JOIN binders b ON b.id=m.binderId WHERE b.userId=? ORDER BY m.binderId,m.userId`,[req.user.id]);
       result.users = (await all(`SELECT u.* FROM users u WHERE EXISTS
         (SELECT 1 FROM binder_members m JOIN binders b ON b.id=m.binderId WHERE m.userId=u.id AND b.userId=?)
@@ -5312,8 +5441,9 @@ async function accessibleBinder(binderId,userId,ownerOnly = false) {
     ownerOnly ? [binderId,userId] : [binderId,userId,userId]);
 }
 async function binderMembers(binderId) {
-  return (await all(`SELECT u.* FROM users u JOIN binder_members m ON m.userId = u.id WHERE m.binderId = ?
-    ORDER BY u.displayName COLLATE NOCASE,u.username`, [binderId])).map(publicCollaborator);
+  return (await all(`SELECT u.*, m.access AS binderAccess FROM users u JOIN binder_members m ON m.userId = u.id WHERE m.binderId = ?
+    ORDER BY u.displayName COLLATE NOCASE,u.username`, [binderId]))
+    .map(user => ({ ...publicCollaborator(user), access: user.binderAccess === 'view' ? 'view' : 'edit' }));
 }
 async function publishBinderSharing(binder,recipients) {
   const notes = await all('SELECT id FROM notes WHERE (ownerUserId = ? AND lower(binder) = lower(?)) OR id IN (SELECT noteId FROM binder_notes WHERE binderId=?)', [binder.userId,binder.name,binder.id]);
@@ -5332,7 +5462,7 @@ app.get('/api/binders/:id/members', requireAuth, asyncRoute(async (req,res) => {
 app.put('/api/binders/:id/members', requireAuth, databaseRoute(async (req,res) => {
   const binder = await accessibleBinder(Number(req.params.id),req.user.id,true);
   if (!binder) return res.status(404).json({error:'Binder not found.'});
-  const recipients = await binderSharing.replaceMembers(binder,req.body.userIds);
+  const recipients = await binderSharing.replaceMembers(binder,req.body.userIds,req.body.viewOnlyUserIds);
   await publishBinderSharing(binder,recipients);
   res.json({ binder,members:await binderMembers(binder.id),canManage:true });
 }));
@@ -5841,6 +5971,7 @@ app.post('/api/notes/:noteId/attachments', requireAuth, allowLargeUpload, upload
     result = await withDatabaseTransaction(async () => {
       const note = await getAccessibleNote(noteId, req.user.id);
       if (!note) return { status: 404, error: 'Note not found.' };
+      if (note.viewOnly) return { status: 403, error: VIEW_ONLY_ERROR };
       // An encrypted note's files are sealed in the app; never store one in the clear.
       if (isEncryptedLock(note) && !isEncryptedFileName(req.file.originalname)) {
         return { status: 409, error: 'This note is encrypted. Add files to it in Kept so they are encrypted too.' };
@@ -5949,6 +6080,7 @@ app.delete('/api/notes/:noteId/attachments/:attachmentId', requireAuth, database
 
   const note = await getAccessibleNote(noteId, req.user.id);
   if (!note) return res.status(404).json({ error: 'Note not found.' });
+  if (note.viewOnly) return res.status(403).json({ error: VIEW_ONLY_ERROR });
 
   const attachment = await get(
     `SELECT na.* FROM note_attachments na
@@ -6000,6 +6132,7 @@ async function syncSnapshotForUser(userId) {
             CASE WHEN user_pins.noteId IS NOT NULL THEN 1 ELSE 0 END AS userPinned,
             COALESCE(view_state.completedChecklistCollapsed, 0) AS completedChecklistCollapsed,
             lastEditor.displayName AS lastEditorDisplayName,
+            ${viewOnlySql('access')} AS viewOnly,
             (SELECT GROUP_CONCAT(nc.userId) FROM note_collaborators nc WHERE nc.noteId = notes.id) AS collaboratorIds
      FROM notes
      LEFT JOIN users lastEditor ON lastEditor.id = notes.lastEditorUserId
@@ -6223,6 +6356,18 @@ async function applySyncNoteMutation(userId, mutation) {
     }
   }
   if (existing && !(await getAccessibleNote(existing.id, userId))) return { ok: false, status: 403, error: 'Note not accessible.', syncId };
+  // A viewer's save can only change their own pin (#138). Checked before the
+  // checklist merge below, which would otherwise still apply their ticks.
+  if (existing && type === 'note.upsert') {
+    const viewed = await getAccessibleNote(existing.id, userId);
+    if (viewed.viewOnly) {
+      if (viewerChangesContent(viewed, canonicalizeNotePayload({ ...dbNoteToApi(viewed), ...payload }))) {
+        return { ok: false, status: 403, error: VIEW_ONLY_ERROR, syncId };
+      }
+      await saveViewerPin(viewed, userId, Object.prototype.hasOwnProperty.call(payload, 'pinned') ? !!payload.pinned : !!viewed.userPinned);
+      return { ok: true, resourceType: 'note', syncId, id: viewed.id, payload: dbNoteToApi(await getAccessibleNote(viewed.id, userId)) };
+    }
+  }
   if (existing && compareLwwStamp(incomingStamp, rowLwwStamp(existing)) < 0) {
     // A newer version is stored. The rest of this save loses, but checklist
     // items it added, ticked or removed still apply to the stored list (#208).
@@ -6919,6 +7064,7 @@ app.get('/api/notes', requireAuth, asyncRoute(async (req, res) => {
                 owner.displayName AS ownerDisplayName,
                 owner.username AS ownerUsername,
                 owner.avatarPreset AS ownerAvatarPreset,
+                ${viewOnlySql('access')} AS viewOnly,
                 (SELECT GROUP_CONCAT(nc.userId) FROM note_collaborators nc WHERE nc.noteId = notes.id) AS collaboratorIds,
                 lastEditor.displayName AS lastEditorDisplayName,
                 (SELECT COUNT(*) FROM note_attachments na WHERE na.noteId = notes.id) AS attachmentCount,
@@ -6929,8 +7075,9 @@ app.get('/api/notes', requireAuth, asyncRoute(async (req, res) => {
          LEFT JOIN user_pins ON user_pins.noteId = notes.id AND user_pins.userId = ?
          LEFT JOIN user_note_positions pos ON pos.noteId = notes.id AND pos.userId = ?
          LEFT JOIN user_note_view_states view_state ON view_state.noteId = notes.id AND view_state.userId = ?
+         LEFT JOIN note_collaborators access ON access.noteId = notes.id AND access.userId = ?
          WHERE notes.id IN (${idPlaceholders})`,
-        [req.user.id, req.user.id, req.user.id, ...pageIds]
+        [req.user.id, req.user.id, req.user.id, req.user.id, ...pageIds]
       );
       trace.mark('detail-query', { rows: rows.length });
       const order = new Map(pageKeys.map((row, index) => [row.id, index]));
@@ -6950,6 +7097,7 @@ app.get('/api/notes', requireAuth, asyncRoute(async (req, res) => {
                  owner.displayName AS ownerDisplayName,
                  owner.username AS ownerUsername,
                  owner.avatarPreset AS ownerAvatarPreset,
+                 ${viewOnlySql('access')} AS viewOnly,
                  (SELECT GROUP_CONCAT(nc.userId) FROM note_collaborators nc WHERE nc.noteId = notes.id) AS collaboratorIds,
                  lastEditor.displayName AS lastEditorDisplayName,
                  (SELECT COUNT(*) FROM note_attachments na WHERE na.noteId = notes.id) AS attachmentCount,
@@ -7083,6 +7231,7 @@ app.get('/api/notes', requireAuth, asyncRoute(async (req, res) => {
             owner.displayName AS ownerDisplayName,
             owner.username AS ownerUsername,
             owner.avatarPreset AS ownerAvatarPreset,
+            ${viewOnlySql('access')} AS viewOnly,
             (SELECT GROUP_CONCAT(nc.userId) FROM note_collaborators nc WHERE nc.noteId = notes.id) AS collaboratorIds,
             lastEditor.displayName AS lastEditorDisplayName
      FROM notes
@@ -7402,6 +7551,9 @@ app.put('/api/notes/:id/collaborators', requireAuth, databaseRoute(async (req, r
   const userIds = Array.isArray(req.body.userIds) ? req.body.userIds.map(Number).filter(Boolean) : [];
   const nextSet = new Set(userIds.filter(userId => userId !== req.user.id));
   const explicitDirect = Array.isArray(req.body.directUserIds) ? new Set(req.body.directUserIds.map(Number)) : null;
+  // Who may only view (#138). New people can edit unless listed here; older
+  // apps don't send it, and leave everyone's access as it was.
+  const viewOnly = Array.isArray(req.body.viewOnlyUserIds) ? new Set(req.body.viewOnlyUserIds.map(Number)) : null;
   const newlyAddedUserIds = [];
   await run('UPDATE note_collaborators SET directShare = 0 WHERE noteId = ?', [noteId]);
   for (const userId of nextSet) {
@@ -7412,10 +7564,11 @@ app.put('/api/notes/:id/collaborators', requireAuth, databaseRoute(async (req, r
       // not silently promote inherited binder access into a permanent share.
       const direct = explicitDirect ? explicitDirect.has(userId) : !inherited || previousCollaborators.some(row => row.userId === userId && row.directShare);
       if (!direct) continue;
+      const access = viewOnly ? (viewOnly.has(userId) ? 'view' : 'edit') : null;
       await run(
-        `INSERT INTO note_collaborators (noteId, userId, createdAt,directShare) VALUES (?, ?, ?,1)
-       ON CONFLICT(noteId,userId) DO UPDATE SET directShare = 1`,
-        [noteId, userId, new Date().toISOString()]
+        `INSERT INTO note_collaborators (noteId, userId, createdAt,directShare,access) VALUES (?, ?, ?,1,COALESCE(?,'edit'))
+       ON CONFLICT(noteId,userId) DO UPDATE SET directShare = 1, access = COALESCE(?, note_collaborators.access)`,
+        [noteId, userId, new Date().toISOString(), access, access]
       );
       if (!previousCollaboratorIds.has(userId)) newlyAddedUserIds.push(userId);
     }
@@ -7441,15 +7594,16 @@ app.post('/api/notes/:id/collaborators/rejoin', requireAuth, databaseRoute(async
   // authenticated user could attach themselves to any note id.
   const cutoff = new Date(Date.now() - 5 * 60 * 1000).toISOString();
   const grant = await get(
-    'SELECT noteId FROM note_collaborator_rejoin_grants WHERE noteId = ? AND userId = ? AND grantedAt >= ?',
+    'SELECT noteId, access FROM note_collaborator_rejoin_grants WHERE noteId = ? AND userId = ? AND grantedAt >= ?',
     [noteId, req.user.id, cutoff]
   );
   if (!grant) return res.status(403).json({ error: 'Rejoin not permitted.' });
 
+  const access = grant.access === 'view' ? 'view' : 'edit';
   await run(
-    `INSERT INTO note_collaborators (noteId, userId, createdAt,directShare) VALUES (?, ?, ?,1)
-       ON CONFLICT(noteId,userId) DO UPDATE SET directShare = 1`,
-    [noteId, req.user.id, new Date().toISOString()]
+    `INSERT INTO note_collaborators (noteId, userId, createdAt,directShare,access) VALUES (?, ?, ?,1,?)
+       ON CONFLICT(noteId,userId) DO UPDATE SET directShare = 1, access = excluded.access`,
+    [noteId, req.user.id, new Date().toISOString(), access]
   );
   await moveNoteToTopForUsers(noteId, [req.user.id]);
   await run('DELETE FROM note_collaborator_rejoin_grants WHERE noteId = ? AND userId = ?', [noteId, req.user.id]);
@@ -7552,6 +7706,11 @@ app.put('/api/notes/:id', requireAuth, databaseRoute(async (req, res) => {
   const shouldPinForUser = Object.prototype.hasOwnProperty.call(req.body || {}, 'pinned')
     ? !!req.body.pinned
     : !!note.userPinned;
+  if (note.viewOnly) {
+    if (viewerChangesContent(note, next)) return res.status(403).json({ error: VIEW_ONLY_ERROR });
+    await saveViewerPin(note, req.user.id, shouldPinForUser);
+    return res.status(204).end();
+  }
   if (!isOwner) {
     next.labels = parseJson(note.labels, []);
     next.binder = note.binder || '';
@@ -7640,6 +7799,11 @@ app.patch('/api/notes/:id', requireAuth, databaseRoute(async (req, res) => {
   const shouldPinForUser = Object.prototype.hasOwnProperty.call(req.body || {}, 'pinned')
     ? !!req.body.pinned
     : !!existing.userPinned;
+  if (existing.viewOnly) {
+    if (viewerChangesContent(existing, next)) return res.status(403).json({ error: VIEW_ONLY_ERROR });
+    await saveViewerPin(existing, req.user.id, shouldPinForUser);
+    return res.status(204).end();
+  }
   if (!isOwner) {
     next.labels = parseJson(existing.labels, []);
     next.binder = existing.binder || '';
@@ -7958,6 +8122,7 @@ function checklistItemRoute(action) {
   return databaseRoute(async (req, res) => {
     const note = await getAccessibleNote(Number(req.params.id), req.user.id);
     if (!note) return res.status(404).json({ error: 'Note not found.' });
+    if (note.viewOnly) return res.status(403).json({ error: VIEW_ONLY_ERROR });
     if (note.lockHash === 'e2e:v1') return res.status(409).json({ error: 'This note is encrypted. Change its checklist in a Kept app.' });
     if (req.mcpToken && note.locked && !await mcpNoteIsUnlocked(req, note.id)) {
       return res.status(423).json({ error: 'Unlock this note before modifying it through MCP.' });
@@ -8031,10 +8196,12 @@ async function leaveSharedNote(note, userId) {
   }
   // Grant a rejoin token so the snackbar undo flow can re-add them.
   const revokedStamp = serverLwwStamp();
+  // Undo puts them back with the same access, so leaving can't turn View into Edit.
+  const access = (await get('SELECT access FROM note_collaborators WHERE noteId = ? AND userId = ?', [note.id, userId]))?.access || 'edit';
   await run('DELETE FROM note_collaborators WHERE noteId = ? AND userId = ?', [note.id, userId]);
   await run(
-    'INSERT OR REPLACE INTO note_collaborator_rejoin_grants (noteId, userId, grantedAt) VALUES (?, ?, ?)',
-    [note.id, userId, new Date().toISOString()]
+    'INSERT OR REPLACE INTO note_collaborator_rejoin_grants (noteId, userId, grantedAt, access) VALUES (?, ?, ?, ?)',
+    [note.id, userId, new Date().toISOString(), access]
   );
   await recordNoteSyncChange(note.id, 'delete', [userId], {
     syncId: note.syncId,
@@ -9797,3 +9964,41 @@ init().then(() => {
   console.error(error);
   process.exit(1);
 });
+
+// Docker and Podman stop a container with SIGTERM. Node runs as PID 1 there
+// and ignores the signal unless it is handled, so the runtime used to wait out
+// its timeout and then kill Kept mid-request (#241). Stop taking new work, let
+// requests in progress finish, close the database and exit, well inside
+// Docker's default 10 seconds. A second signal exits at once.
+const SHUTDOWN_GRACE_MS = 5000;
+const SHUTDOWN_DEADLINE_MS = 8000;
+let shuttingDown = false;
+function shutDown(signal) {
+  if (shuttingDown) {
+    console.log(`${signal} received again; exiting now.`);
+    process.exit(0);
+  }
+  shuttingDown = true;
+  console.log(`${signal} received; finishing requests in progress and closing the database.`);
+  setTimeout(() => {
+    console.warn('Shutdown took too long; exiting.');
+    process.exit(0);
+  }, SHUTDOWN_DEADLINE_MS);
+  // Devices reconnect when the server is back, so close their live updates now.
+  for (const client of realtimeServer?.clients || []) client.close(1001, 'Server shutting down');
+  realtimeServer?.close();
+  server.close(() => {
+    db.close(error => {
+      if (error) console.error('Could not close the database cleanly:', error.message);
+      process.exit(0);
+    });
+  });
+  // Idle keep-alive connections would otherwise hold the server open.
+  server.closeIdleConnections?.();
+  setTimeout(() => {
+    for (const client of realtimeServer?.clients || []) client.terminate();
+    server.closeAllConnections?.();
+  }, SHUTDOWN_GRACE_MS).unref?.();
+}
+process.on('SIGTERM', () => shutDown('SIGTERM'));
+process.on('SIGINT', () => shutDown('SIGINT'));
