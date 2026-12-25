@@ -254,6 +254,10 @@ export class NotesService {
     if (next === this.searchQuery) return;
     this.searchQuery = next;
     if (this.searchReloadTimer) clearTimeout(this.searchReloadTimer);
+    // With the library kept on this device the search filters what is already
+    // shown. Reading every note again on each keystroke only made a large
+    // library lag.
+    if (this.offlineSync.writesLocally && this.hasLoaded) { this.searchReloadTimer = undefined; return; }
     this.searchReloadTimer = setTimeout(() => {
       this.searchReloadTimer = undefined;
       this.load(next).catch(console.error);
@@ -1476,12 +1480,12 @@ export class NotesService {
     this.load();
   }
 
-  async updateCollaborators(id: number, userIds: number[]) {
+  async updateCollaborators(id: number, userIds: number[], viewOnlyUserIds: number[] = []) {
     if (this.auth.isLocal) throw new Error('Connect to a server to share notes.');
     if (id !== -1) {
       const users = await firstValueFrom(this.http.put<ShareUserI[]>(
         `${this.apiUrl}/${id}/collaborators`,
-        { userIds, directUserIds:userIds },
+        { userIds, directUserIds:userIds, viewOnlyUserIds:viewOnlyUserIds.filter(userId => userIds.includes(userId)) },
         { headers: this.auth.authHeaders() }
       ));
       this.mergeCollaboratorsIntoList(id, users);
@@ -1759,6 +1763,7 @@ export class NotesService {
         }
         const generation = this.offlineSync.generation;
         const identity = `${partition}:${generation || ''}`;
+        const newLibrary = this.cachedLibraryIdentity !== identity;
         const fullRead = this.pendingCachedFullRead || this.cachedLibraryIdentity !== identity ||
           !this.offlineSync.writesLocally || !this.notesList$?.value;
         const ids = [...this.pendingCachedNoteIds];
@@ -1826,6 +1831,9 @@ export class NotesService {
           const position = new Map(notes.map((note, index) => [note.syncId, index]));
           this.fillMissingNoteMedia([...missingMedia].sort((a, b) => (position.get(a.syncId) ?? 0) - (position.get(b.syncId) ?? 0)));
         }
+        // Upstream #231: browsers keep the photos of a newly read library in the
+        // background. The apps do that in fillMissingNoteMedia (SOF-86) instead.
+        if (newLibrary && this.auth.usesBrowserSession) this.offlineSync.keepNoteMediaOffline(notes);
       } while (version !== this.cachedNotesPublishVersion);
     })().finally(() => {
       this.cachedNotesPublish = undefined;
@@ -1981,6 +1989,15 @@ export class NotesService {
     return false;
   }
 
+  // The note an editor opens, with its photos ready to show: any this device
+  // hasn't kept yet are fetched now. The grid shows notes without waiting.
+  async withOfflineMedia(note: NoteI) {
+    if (!this.offlineSync.writesLocally || !this.offlineSync.partition) return note;
+    return this.hydrateOfflineNoteMedia(note);
+  }
+
+  // Photos kept on this device replace their server addresses. Missing ones are
+  // fetched now, or noted in missingMedia so that nothing waits for them.
   private async hydrateOfflineNoteMedia(note: NoteI, missingMedia?: Set<NoteI>) {
     if (!this.offlineSync.partition) return note;
     const replacements = new Map<string, string>();

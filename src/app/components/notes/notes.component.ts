@@ -6,7 +6,7 @@ import { checklistAnchorHtml, checklistAnchorId, checklistBodyParts, checklistId
 import { OfflineSyncService } from 'src/app/services/offline-sync.service';
 import { BinderDropService } from 'src/app/services/binder-drop.service';
 import { NativeWorkspaceService } from 'src/app/services/native-workspace.service';
-import { createNoteHtmlContainer, hasJoinedNoteUrls, sanitizeNoteHtml } from '../../utils/note-html';
+import { createNoteHtmlContainer, hasJoinedNoteUrls, NO_LINK_PREVIEW_CLASS, sanitizeNoteHtml } from '../../utils/note-html';
 import { keepLinkUrls } from '../../utils/keep-link-urls'; // Fork tech-kev (SOF-90)
 import { CheckboxI, NoteAttachmentI, NoteI, NoteImageI } from './../../interfaces/notes';
 import { AfterViewChecked, ChangeDetectorRef, Component, HostListener, NgZone, OnDestroy, OnInit, ViewChild, ElementRef, ViewChildren, QueryList } from '@angular/core';
@@ -16,7 +16,7 @@ import Bricks from 'bricks.js'
 import { firstValueFrom, Subscription, filter, first, timeout } from 'rxjs';
 import { SharedService, type WidgetCreateRequest, type WidgetCreateType } from 'src/app/services/shared.service';
 import { createUuid } from 'src/app/utils/uuid';
-import { noteAppearance, notePatternImage, validNotePattern } from '../../utils/note-appearance';
+import { noteAppearance, noteIllustrationBase, notePatternImage, validNotePattern } from '../../utils/note-appearance';
 import { bgColors, bgImages } from 'src/app/interfaces/tooltip';
 import { LabelI } from 'src/app/interfaces/labels';
 import { ActivationEnd, NavigationEnd, Router } from '@angular/router';
@@ -33,6 +33,8 @@ import { EncryptedFilesService, type LockChange } from 'src/app/services/encrypt
 import { UserPreferencesService } from 'src/app/services/user-preferences.service';
 import { ensureTimepickerWheelPlugin } from 'src/app/utils/timepicker-wheel';
 import { descendantIndexes, normalizeIndentLevel, normalizeIndentLevels } from 'src/app/utils/checkbox-indent';
+import { beginTouchTap, endedAsTap } from 'src/app/utils/touch-tap';
+import { CollaboratorAccess, binderViewerAccess, isBinderViewer as isBinderViewerUser, usesCollaboratorAccessSheet, viewOnlyCollaboratorIds as viewOnlyIdsOf, withBinderViewerAccess } from 'src/app/utils/collaborator-access';
 import type { InputComponent } from '../input/input.component';
 import type { KeepReminderExisting, KeepReminderResult } from '../keep-reminder/keep-reminder.component';
 
@@ -66,6 +68,65 @@ type PullRefreshState = 'idle' | 'pulling' | 'ready' | 'refreshing'
 const checklistLineCosts = new WeakMap<CheckboxI, { data: CheckboxI['data']; lines: number }>()
 type NoteHistoryEntry = { baseUrl: string; workspaceId: string; generation: string }
 
+// Characters of text kept in each text block of a card. Ten lines of the
+// widest card (600 px) at the smallest card text hold about 1,000, and even a
+// line of narrow letters fits under 2,000.
+const CARD_TEXT_LIMIT = 2500
+// Matches the cards' CSS transition, so planned moves feel the same.
+const CARD_LAYOUT_ANIMATION_MS = 300
+// Shorten a long note's text blocks before the card sanitizes and splits it:
+// sanitizing all of a 280 KB transcript held up showing its card. Checklists,
+// images and code keep their place, and links in the dropped text stay so the
+// card still counts them. Parsing here runs in an inert document.
+function trimLongCardHtml(html: string, limit: number) {
+  if (html.length <= limit) return html
+  const div = createNoteHtmlContainer()
+  div.innerHTML = html
+  let used = 0
+  const dropped: Text[] = []
+  const walker = div.ownerDocument.createTreeWalker(div, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: node => {
+    if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT
+    const element = node as Element
+    // A new card block starts here: its text gets its own allowance.
+    if (element.matches('pre.kept-code')) { used = 0; return NodeFilter.FILTER_REJECT }
+    if (element.tagName === 'IMG' || isChecklistAnchor(element)) used = 0
+    return element.closest('a[href]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+  } })
+  while (walker.nextNode()) {
+    const text = walker.currentNode as Text
+    if (used >= limit) { dropped.push(text); continue }
+    used += text.data.length
+    if (used > limit) text.data = text.data.slice(0, text.data.length - (used - limit)) + '…'
+  }
+  for (const text of dropped) {
+    const links = (text.data.match(/https?:\/\/[^\s"'<>]+/g) || []).join(' ')
+    if (links) { text.data = links; continue }
+    // Remove the emptied paragraphs too: a transcript has thousands of them.
+    let node: Node = text
+    for (;;) {
+      const parent = node.parentNode
+      parent?.removeChild(node)
+      if (!parent || parent === div || parent.hasChildNodes()) break
+      node = parent
+    }
+  }
+  return div.innerHTML
+}
+// Cut an element's text after `limit` characters, dropping everything after it.
+function truncateText(root: Element, limit: number) {
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let used = 0
+  let cut: Node | null = null
+  while (walker.nextNode()) {
+    const text = walker.currentNode as Text
+    used += text.data.length
+    if (used > limit) { text.data = text.data.slice(0, Math.max(0, text.data.length - (used - limit))) + '…'; cut = text; break }
+  }
+  // Remove what follows the cut text, walking up to the root.
+  for (let node: Node | null = cut; node && node !== root; node = node.parentNode) {
+    while (node.nextSibling) node.parentNode!.removeChild(node.nextSibling)
+  }
+}
 const CapacitorApp = registerPlugin<CapacitorAppPlugin>('App');
 const KeptWidgetIntents = registerPlugin<KeptWidgetIntentsPlugin>('KeptWidgetIntents');
 @Component({
@@ -81,6 +142,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
   get nativePhoneLayout() {
     return isNativePhonePlatform()
   }
+  private readonly fetchingCardImages = new Set<string>()
   constructor(public Shared: SharedService, private router: Router, public auth: AuthService, public reminderService: ReminderService, private zone: NgZone, public notesService: NotesService, private cd: ChangeDetectorRef, private notesTools: NotesToolsPipe, public noteLock: NoteLockService, public preferences: UserPreferencesService, private offlineSync: OfflineSyncService, private nativeWorkspace: NativeWorkspaceService, private binderDrop: BinderDropService, private encryptedFiles: EncryptedFilesService) { }
 
   get notePreviewTextSizeClass() {
@@ -132,6 +194,9 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
   collaboratorNote?: NoteI
   collaboratorUsers: ShareUserI[] = []
   selectedCollaboratorIds: number[] = []
+  viewOnlyCollaboratorIds: number[] = []
+  accessSheetUserId: number | null = null
+  readonly usesAccessSheet = usesCollaboratorAccessSheet
   collaboratorSources: ShareUserI[] = []
   collaboratorLoading = false
   collaboratorError = ''
@@ -173,6 +238,9 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
   private lastMasonrySignature = ''
   private masonrySignatureToken = 0
   private masonryQueued = false
+  private packedNoteWidth = 0
+  private cardLayoutAnimationUntil = 0
+  private cardLayoutAnimationTimer?: ReturnType<typeof setTimeout>
   private noteMetaCache = new WeakMap<NoteI, NoteMeta>()
   private reminderLookupCache?: { reminders: any[]; activeByNoteId: Map<number, any>; firedByNoteId: Map<number, any> }
   private trashCountdownCache = new WeakMap<NoteI, { trashedAt: string; bucket: string; value: string }>()
@@ -236,6 +304,37 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     return this.noteMeta(note).textColor
   }
 
+  // View only and Can edit marks by the pin (#138). In mixed views a shared
+  // note you can only read gets the book; in a view-only binder, where every
+  // note is read only, the one you can edit gets the pencil. Notes that match
+  // their context get nothing.
+  inViewOnlyBinder() {
+    const binderId = Number(this.currentPage.sharedBinderId)
+    return !!binderId && this.Shared.sharedBinders.some(binder => binder.id === binderId && binder.viewOnly)
+  }
+
+  noteAccessMark(note: NoteI): 'view' | 'edit' | null {
+    if (!note.ownerUserId || note.ownerUserId === this.auth.currentUser?.id) return null
+    if (this.inViewOnlyBinder()) return note.viewOnly ? null : 'edit'
+    return note.viewOnly ? 'view' : null
+  }
+
+  // Touch screens have no hover, so holding the mark shows its tooltip.
+  private accessMarkPressTimer?: number
+  startAccessMarkPress(event: TouchEvent) {
+    const mark = event.currentTarget as HTMLElement
+    this.endAccessMarkPress()
+    this.accessMarkPressTimer = window.setTimeout(() => {
+      mark.classList.add('pop-shown')
+      window.setTimeout(() => mark.classList.remove('pop-shown'), 1800)
+    }, 450)
+  }
+
+  endAccessMarkPress() {
+    if (this.accessMarkPressTimer) window.clearTimeout(this.accessMarkPressTimer)
+    this.accessMarkPressTimer = undefined
+  }
+
   noteDisplayBody(note: NoteI) {
     return this.noteMeta(note).displayBody
   }
@@ -280,8 +379,16 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     return this.noteMeta(note).hiddenLinkCount
   }
 
+  // A drawing on a card. Until a photo that needs signing in has been fetched,
+  // show nothing rather than a broken image from its bare server address.
   imageSrc(src: string) {
-    return this.auth.authenticatedImageUrl(src)
+    const url = this.auth.authenticatedImageUrl(src)
+    if (!this.auth.needsImageFetch(url)) return url
+    if (!this.fetchingCardImages.has(url)) {
+      this.fetchingCardImages.add(url)
+      void this.auth.prepareImageUrl(src).then(() => this.cd.markForCheck(), () => undefined)
+    }
+    return null
   }
 
   trackBodySegment(index: number, segment: NoteBodySegment) {
@@ -498,7 +605,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
         return image.id === current.id && image.dataUrl === current.dataUrl && image.name === current.name && image.placement === current.placement
       })) return cached
 
-    const body = this.auth.authenticatedImageHtml(rawBody)
+    const body = this.auth.authenticatedImageHtml(trimLongCardHtml(rawBody, CARD_TEXT_LIMIT))
     const orderedBody = checklistBodyParts(body, checkBoxes, !!note.isCbox)
       .map(part => part.type === 'text' ? part.html : checklistAnchorHtml(part.id)).join('')
     /* Fork tech-kev (SOF-90): Links bleiben wie bei Google Keep als Text in der Karte stehen
@@ -538,7 +645,8 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
 
     if (richLinkPreviews) {
     div.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(anchor => {
-      if (anchor.closest('pre, code')) return
+      // A link whose preview was removed in the editor stays a link here too.
+      if (anchor.closest(`pre, code, .${NO_LINK_PREVIEW_CLASS}`)) return
       if (anchor.querySelector('img')) return
       const href = anchor.href || anchor.getAttribute('href') || ''
       const text = (anchor.textContent || '').trim()
@@ -551,7 +659,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     })
 
     const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT, {
-      acceptNode: node => node.parentElement?.closest('pre, code') ? NodeFilter.FILTER_REJECT : /https?:\/\/[^\s"'<>]+/.test(node.textContent || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+      acceptNode: node => node.parentElement?.closest(`pre, code, .${NO_LINK_PREVIEW_CLASS}`) ? NodeFilter.FILTER_REJECT : /https?:\/\/[^\s"'<>]+/.test(node.textContent || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
     })
     const textNodes: Text[] = []
     while (walker.nextNode()) textNodes.push(walker.currentNode as Text)
@@ -590,6 +698,10 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     let imageIndex = 0
 
     const flushBuffer = () => {
+      // A card shows at most ten lines of each text block. Putting all of a
+      // long note on the card (a 280 KB transcript) made every redraw and
+      // search slow, so keep only what could ever be visible.
+      truncateText(buffer, CARD_TEXT_LIMIT)
       const html = buffer.innerHTML.replace(/^(?:<br\s*\/?>|\s)+|(?:<br\s*\/?>|\s)+$/g, '')
       // Empty paragraphs between adjacent images are layout whitespace, not a
       // reason to split a photo group. Real text/links/checklists always split it.
@@ -676,7 +788,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     div.querySelectorAll('app-link-preview, .editor-link-previews, .editor-link-preview-slot, .lp-card').forEach(el => el.remove())
 
     div.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(anchor => {
-      if (anchor.closest('pre, code')) return
+      if (anchor.closest(`pre, code, .${NO_LINK_PREVIEW_CLASS}`)) return
       const href = anchor.href || anchor.getAttribute('href') || ''
       const text = anchor.textContent || ''
       const url = /^https?:\/\//i.test(href) ? href : text.trim()
@@ -684,7 +796,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     })
 
     const walker = document.createTreeWalker(div, NodeFilter.SHOW_TEXT, {
-      acceptNode: node => node.parentElement?.closest('pre, code') ? NodeFilter.FILTER_REJECT : /https?:\/\/[^\s"'<>]+/.test(node.textContent || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+      acceptNode: node => node.parentElement?.closest(`pre, code, .${NO_LINK_PREVIEW_CLASS}`) ? NodeFilter.FILTER_REJECT : /https?:\/\/[^\s"'<>]+/.test(node.textContent || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
     })
     const textNodes: Text[] = []
     while (walker.nextNode()) textNodes.push(walker.currentNode as Text)
@@ -783,6 +895,9 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   buildMasonry() {
     if (!this.mainContainer || !this.noteEl) return
+    // A pack mid-animation would measure in-between widths; the animation
+    // repacks when it ends instead.
+    if (performance.now() < this.cardLayoutAnimationUntil) return
     // Fork tech-kev (SOF-106): Auf dem Telefon wie Google Keep 8 dp zwischen den Karten.
     let gutter = this.nativePhoneLayout ? 8 : 10
     const container = this.mainContainer.nativeElement
@@ -830,15 +945,32 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     // --
     const sizes = [{ columns: numberOfColumns, gutter: gutter }]
     
+    const previousWidth = this.packedNoteWidth
+    const nextWidth = this.noteWidth
     // We must wait for the CSS variable to be applied and the notes to resize
     // before we ask Bricks to pack them, otherwise it uses old widths.
     requestAnimationFrame(() => {
-      this.noteEl.toArray().forEach(el => {
-        const node = el.nativeElement
+      const nodes = this.noteEl.toArray().map(el => el.nativeElement)
+      const cards = nodes.flatMap(node => Array.from(node.querySelectorAll<HTMLElement>(':scope > .note-container')))
+      // When card width changes (e.g. the menu collapses and a tablet grid
+      // gains a column), plan the final layout once at the final width, then
+      // animate each card there. Packing while widths animate re-aims cards
+      // mid-move as their heights change, and on slower tablets they never
+      // settle (#247).
+      const animate = !!previousWidth && previousWidth !== nextWidth && cards.length > 0
+        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const startTransforms = cards.map(card => card.style.transform)
+      if (animate) cards.forEach(card => {
+        card.getAnimations().forEach(animation => animation.cancel())
+        card.style.transition = 'none'
+      })
+      nodes.forEach(node => {
         node.style.width = gridView ? masonryWidth : ''
         node.style.marginInline = gridView ? 'auto' : ''
         brikcs(node)
       })
+      this.packedNoteWidth = nextWidth
+      if (animate) this.animateCardsToLayout(cards, startTransforms, previousWidth, nextWidth)
     })
 
     function brikcs(node: HTMLDivElement) {
@@ -849,6 +981,25 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.title.forEach(el => {
       el.nativeElement.style.maxWidth = masonryWidth
     })
+  }
+
+  // Cards are already at their packed size and place; move each one there,
+  // once, from where it was, width and position together.
+  private animateCardsToLayout(cards: HTMLElement[], startTransforms: string[], fromWidth: number, toWidth: number) {
+    cards.forEach((card, index) => {
+      const endTransform = card.style.transform
+      card.animate([
+        { transform: startTransforms[index] || endTransform, width: `${fromWidth}px` },
+        { transform: endTransform, width: `${toWidth}px` }
+      ], { duration: CARD_LAYOUT_ANIMATION_MS, easing: 'ease' })
+    })
+    this.cardLayoutAnimationUntil = performance.now() + CARD_LAYOUT_ANIMATION_MS
+    clearTimeout(this.cardLayoutAnimationTimer)
+    this.cardLayoutAnimationTimer = setTimeout(() => {
+      cards.forEach(card => card.style.transition = '')
+      // Pick up anything that changed while the cards were moving.
+      this.scheduleBuildMasonry(true)
+    }, CARD_LAYOUT_ANIMATION_MS + 20)
   }
 
   scheduleBuildMasonry(force = false) {
@@ -1019,7 +1170,9 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     const source = clickedNote?.getBoundingClientRect()
     this.suppressScrollPagination()
     this.captureModalScrollPosition()
-    this.clickedNoteData = noteData.isCardPreview ? await this.notesService.get(noteData.id!, { merge: false }).catch(() => noteData) : noteData
+    // A card can still show photos by address only; the editor needs them ready.
+    this.clickedNoteData = noteData.isCardPreview ? await this.notesService.get(noteData.id!, { merge: false }).catch(() => noteData)
+      : await this.notesService.withOfflineMedia(noteData).catch(() => noteData)
     if (this.noteLock.isLocked(this.clickedNoteData)) this.clickedNoteData = await this.openLockedNote(this.clickedNoteData)
     const modalContainer = this.modalContainer.nativeElement
     modalContainer.style.display = 'block';
@@ -1403,9 +1556,10 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   async toggleOverviewCheckbox(note: NoteI, cb: CheckboxI, event: Event) {
+    if (this.preferences.value.tickChecklistFromOverview === false || note.viewOnly) return
     event.stopPropagation()
     event.preventDefault()
-    if (this.ignoreSyntheticOverviewCheckboxMouse(event)) return
+    if (this.ignoreOverviewCheckboxEvent(event)) return
     if (this.noteLock.isEncrypted(note)) return this.changeEncryptedOverviewChecklist(note, checkBoxes => this.toggleChecklistItemWithChildren(checkBoxes, cb.id))
     if (note.isCardPreview && note.id) note = await this.notesService.get(note.id).catch(() => note)
     this.toggleChecklistItemWithChildren(note.checkBoxes || [], cb.id)
@@ -1414,9 +1568,10 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   async removeOverviewCheckbox(note: NoteI, cb: CheckboxI, event: Event) {
+    if (note.viewOnly) return
     event.stopPropagation()
     event.preventDefault()
-    if (this.ignoreSyntheticOverviewCheckboxMouse(event)) return
+    if (this.ignoreOverviewCheckboxEvent(event)) return
     if (this.noteLock.isEncrypted(note)) return this.changeEncryptedOverviewChecklist(note, checkBoxes => {
       const index = checkBoxes.findIndex(x => x.id === cb.id)
       if (index >= 0) checkBoxes.splice(index, 1)
@@ -1428,10 +1583,17 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.scheduleBuildMasonry(true)
   }
 
-  private ignoreSyntheticOverviewCheckboxMouse(event: Event) {
+  overviewCheckboxTouchStart(event: TouchEvent) {
+    event.stopPropagation()
+    beginTouchTap(event)
+  }
+
+  // Skips the mouse events a phone sends after a tap, and the end of a scroll
+  // that started on a card's checkbox or delete button.
+  private ignoreOverviewCheckboxEvent(event: Event) {
     if (event.type === 'touchend') {
       this.lastOverviewCheckboxTouchAt = Date.now()
-      return false
+      return !endedAsTap(event as TouchEvent)
     }
     return event.type.startsWith('mouse') && Date.now() - this.lastOverviewCheckboxTouchAt < 500
   }
@@ -1470,7 +1632,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
   private codeTouchTracking = false
   private noteArchiveSwipe?: NoteArchiveSwipe
   private pendingSwipeArchives = new Set<number>()
-  private readonly noteTouchControl = 'button, a, input, textarea, select, [contenteditable="true"], [role="button"], [role="checkbox"], .reminder-chip, .reminder-picker, .check-icon, .cbox-icon, .cbox-cancel-icon, .pin-icon, .icons-container, .cancel-icon'
+  private readonly noteTouchControl = 'button, a, input, textarea, select, [contenteditable="true"], [role="button"], [role="checkbox"], .reminder-chip, .reminder-picker, .check-icon, .cbox-icon, .cbox-cancel-icon, .pin-icon, .icons-container, .cancel-icon, .access-mark'
   pullRefreshState: PullRefreshState = 'idle'
   pullRefreshDistance = 0
   private readonly pullRefreshThreshold = 118
@@ -2229,6 +2391,8 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
 
   private animateNoteRects(previousRects: Map<number, DOMRect>, draggedId: number) {
+    // With reduced motion, the other cards go straight to their new places.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     // Run after Angular CD + the masonry rAF have repositioned the cards.
     // bricks.js uses inline `transform: translate3d(...)` for layout, so we use
     // `composite: 'add'` to layer our delta on top of its position rather than
@@ -2438,6 +2602,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
   }
   noteHighlight(note: NoteI) { return noteAppearance(note.bgColor, document.body.classList.contains('light-theme'), this.hasRealBgImage(note.bgImage)).highlight; }
   noteBackground(note: NoteI) { return this.hasRealBgImage(note.bgImage) ? note.bgImage : notePatternImage(note.pattern, note.bgColor, document.body.classList.contains('light-theme')); }
+  noteFill(note: NoteI) { return noteIllustrationBase(note.bgImage) || note.bgColor; }
 
   colorMenu = {
     pattern: (id: string | null) => this.Shared.note.db.updateKey({ pattern: validNotePattern(id), ...(id ? { bgImage: '' } : {}) }),
@@ -2535,6 +2700,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.Ttbutton = button
     this.collaboratorNote = note
     this.collaboratorError = ''
+    this.accessSheetUserId = null
     this.collaboratorLoading = true
     this.collaboratorUsers = []
     this.setCollaboratorSelection(note.collaborators || [])
@@ -2562,6 +2728,75 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
   private setCollaboratorSelection(users: ShareUserI[]) {
     this.collaboratorSources = users;
     this.selectedCollaboratorIds = users.filter(user => user.directShare !== false).map(user => user.id);
+    this.viewOnlyCollaboratorIds = viewOnlyIdsOf(users);
+  }
+
+  // Edit or View for someone the note is shared with (#138); see collaborator-access.ts.
+  canSetCollaboratorAccess(userId: number) {
+    if (!this.canManageCollaborators() || this.collaboratorLoading || this.isNoteOwner(userId)) return false
+    if (this.isBinderViewer(userId)) return true
+    return !this.binderForCollaborator(userId) && this.selectedCollaboratorIds.includes(userId)
+  }
+
+  collaboratorAccess(userId: number): CollaboratorAccess {
+    if (this.isBinderViewer(userId)) return binderViewerAccess(this.selectedCollaboratorIds, this.viewOnlyCollaboratorIds, userId)
+    return this.viewOnlyCollaboratorIds.includes(userId) ? 'view' : 'edit'
+  }
+
+  // View on the note's binder; this note can still let them edit (see collaborator-access.ts).
+  isBinderViewer(userId: number) {
+    return isBinderViewerUser(this.collaboratorSources.find(user => user.id === userId))
+  }
+
+  accessSheetUser() {
+    return this.accessSheetUserId === null ? null : this.collaboratorUsers.find(user => user.id === this.accessSheetUserId) || null
+  }
+
+  collaboratorRowClick(userId: number, event: Event) {
+    if (!this.usesAccessSheet() || !this.canSetCollaboratorAccess(userId)) return
+    event.preventDefault()
+    this.accessSheetUserId = userId
+  }
+
+  async setCollaboratorAccess(userId: number, access: CollaboratorAccess, event?: Event) {
+    event?.preventDefault()
+    event?.stopPropagation()
+    this.accessSheetUserId = null
+    if (!this.canSetCollaboratorAccess(userId) || this.collaboratorAccess(userId) === access) return
+    const previousSelected = [...this.selectedCollaboratorIds]
+    const previousViewOnly = [...this.viewOnlyCollaboratorIds]
+    if (this.isBinderViewer(userId)) {
+      const next = withBinderViewerAccess(previousSelected, previousViewOnly, userId, access)
+      this.selectedCollaboratorIds = next.selectedIds
+      this.viewOnlyCollaboratorIds = next.viewOnlyIds
+    } else {
+      this.viewOnlyCollaboratorIds = access === 'view' ? [...previousViewOnly, userId] : previousViewOnly.filter(id => id !== userId)
+    }
+    await this.saveCollaboratorChange(previousSelected, previousViewOnly)
+  }
+
+  async stopSharingCollaborator(userId: number) {
+    this.accessSheetUserId = null
+    if (this.selectedCollaboratorIds.includes(userId)) await this.toggleCollaborator(userId)
+  }
+
+  private async saveCollaboratorChange(previousSelectedIds: number[], previousViewOnlyIds: number[]) {
+    const noteId = this.collaboratorNote?.id
+    if (!noteId) return
+    this.isSavingCollaborators = true
+    this.collaboratorError = ''
+    try {
+      const collaborators = await this.notesService.updateCollaborators(noteId, this.selectedCollaboratorIds, this.viewOnlyCollaboratorIds)
+      if (this.activeNote) this.activeNote.collaborators = collaborators
+      if (this.collaboratorNote) this.collaboratorNote.collaborators = collaborators
+      this.setCollaboratorSelection(collaborators)
+    } catch (error: any) {
+      this.selectedCollaboratorIds = previousSelectedIds
+      this.viewOnlyCollaboratorIds = previousViewOnlyIds
+      this.collaboratorError = error?.error?.error || 'Could not update collaborators.'
+    } finally {
+      this.isSavingCollaborators = false
+    }
   }
   binderForCollaborator(userId: number) {
     return this.collaboratorSources.find(user => user.id === userId)?.sharedViaBinder;
@@ -2573,21 +2808,16 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   async toggleCollaborator(userId: number) {
     if (!this.canManageCollaborators() || this.collaboratorLoading || this.isSavingCollaborators || this.binderForCollaborator(userId)) return
+    const previousSelectedIds = [...this.selectedCollaboratorIds]
+    const previousViewOnlyIds = [...this.viewOnlyCollaboratorIds]
     if (this.isCollaboratorSelected(userId)) {
       this.selectedCollaboratorIds = this.selectedCollaboratorIds.filter(id => id !== userId)
+      this.viewOnlyCollaboratorIds = this.viewOnlyCollaboratorIds.filter(id => id !== userId)
     } else {
+      // Newly shared people can edit; the owner switches them to View.
       this.selectedCollaboratorIds = [...this.selectedCollaboratorIds, userId]
     }
-    // Auto-save
-    try {
-      const noteId = this.collaboratorNote?.id
-      if (!noteId) return
-      const collaborators = await this.notesService.updateCollaborators(noteId, this.selectedCollaboratorIds)
-      if (this.activeNote) this.activeNote.collaborators = collaborators
-      if (this.collaboratorNote) this.collaboratorNote.collaborators = collaborators
-    } catch (error: any) {
-      this.collaboratorError = error?.error?.error || 'Could not update collaborators.'
-    }
+    await this.saveCollaboratorChange(previousSelectedIds, previousViewOnlyIds)
   }
 
   async saveCollaborators(tooltipEl: HTMLDivElement) {
@@ -2597,7 +2827,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     try {
       const noteId = this.collaboratorNote?.id
       if (!noteId) return
-      const collaborators = await this.notesService.updateCollaborators(noteId, this.selectedCollaboratorIds)
+      const collaborators = await this.notesService.updateCollaborators(noteId, this.selectedCollaboratorIds, this.viewOnlyCollaboratorIds)
       if (this.activeNote) this.activeNote.collaborators = collaborators
       if (this.collaboratorNote) this.collaboratorNote.collaborators = collaborators
       this.Shared.closeTooltip(tooltipEl)
@@ -3450,6 +3680,8 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     if ('ResizeObserver' in window) {
       this.noteCardResizeObserver = new ResizeObserver(entries => {
         if (!entries.some(entry => entry.contentRect.height > 0)) return
+        // Heights change while card widths animate; that is not new content.
+        if (performance.now() < this.cardLayoutAnimationUntil) return
         this.scheduleBuildMasonry(true)
       })
       this.observeRenderedNoteCards()
@@ -3635,6 +3867,7 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.widgetAppResumeHandle?.remove()
     this.loadMoreObserver?.disconnect()
     this.noteCardResizeObserver?.disconnect()
+    clearTimeout(this.cardLayoutAnimationTimer)
     this.observedNoteCards.clear()
     if (this.keptAppReadyRetry) clearTimeout(this.keptAppReadyRetry)
     if (this.pendingWidgetOpenTimer) clearTimeout(this.pendingWidgetOpenTimer)

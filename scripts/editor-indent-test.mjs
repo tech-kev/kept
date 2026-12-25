@@ -149,7 +149,8 @@ try {
   await editor.locator('.close-btn').first().click();
   let saved = '';
   for (let i = 0; i < 100 && !saved.includes('margin-right'); i++) {
-    saved = String((await fixture.sql('SELECT noteBody FROM notes ORDER BY id DESC LIMIT 1'))[0]?.noteBody || '');
+    // Fork tech-kev: the example notes may still be arriving, so don't take the newest.
+    saved = String((await fixture.sql("SELECT noteBody FROM notes WHERE noteBody LIKE '%שלום%' ORDER BY id DESC LIMIT 1"))[0]?.noteBody || '');
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   assert.match(saved, /margin-right:\s*24px/, `the server keeps the right-to-left indentation: ${saved}`);

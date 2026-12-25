@@ -64,7 +64,7 @@ test('an unknown note ID is still reported instead of saving somewhere else', as
 function publishFixture(listNotes) {
   const publications = [];
   const service = Object.create(Notes.prototype);
-  Object.assign(service, { cachedNotesPublishVersion: 0, pendingCachedNoteIds: new Set(), pendingCachedContentIds: new Set(),
+  Object.assign(service, { auth: { usesBrowserSession: false }, cachedNotesPublishVersion: 0, pendingCachedNoteIds: new Set(), pendingCachedContentIds: new Set(),
     offlineSync: { partition: 'server', generation: 'one', writesLocally: true }, offlineStore: { listNotes },
     withOptimisticNotes: notes => notes, publishNotes: notes => { publications.push(notes); service.notesList$.value = notes; },
     notesList$: { value: null }, mediaFillQueue: [], mediaFillFailedAt: new Map(), firstMediaNotes: 60, deferredMediaRun: 0 });

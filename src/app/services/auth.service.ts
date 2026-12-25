@@ -1,4 +1,6 @@
 import { uiText } from 'src/app/i18n/messages';
+import { openSignInPage } from '../utils/sign-in-browser';
+import { setupToken } from '../utils/setup-token';
 import { OfflineStoreService } from './offline-store.service';
 import { createNoteHtmlContainer, sanitizeNoteHtml } from '../utils/note-html';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
@@ -404,6 +406,12 @@ export class AuthService implements OnDestroy {
     } finally { URL.revokeObjectURL(source); }
   }
 
+  // True for an address an image element can't load by itself: it needs the
+  // sign-in header, and prepareImageUrl hasn't fetched it yet.
+  needsImageFetch(url: string) {
+    return !this.usesBrowserSession && !/^(blob:|data:)/.test(url) && this.isProtectedMediaUrl(url);
+  }
+
   private isProtectedMediaUrl(value: string) {
     try {
       const target = new URL(value, window.location.origin);
@@ -456,7 +464,7 @@ export class AuthService implements OnDestroy {
       payload.totpSecret = totpSecret;
       payload.totpToken = totpToken;
     }
-    return await firstValueFrom(this.http.post<{ user: UserI, backupCodes: string[] | null }>(`${this.apiUrl}/setup/admin`, payload));
+    return await firstValueFrom(this.http.post<{ user: UserI, backupCodes: string[] | null }>(`${this.apiUrl}/setup/admin`, payload, { headers: this.setupHeaders() }));
   }
 
   async createManagedUser(username: string, displayName: string, password: string, role: UserRole, email?: string) {
@@ -530,7 +538,7 @@ export class AuthService implements OnDestroy {
     const returnUrl = this.nativeOidcReturnUrl();
     if (returnUrl) params.set('return_url', returnUrl);
     const query = params.toString() ? `?${params.toString()}` : '';
-    window.location.assign(`${this.apiUrl}/auth/oidc/start${query}`);
+    return openSignInPage(`${this.apiUrl}/auth/oidc/start${query}`);
   }
 
   async exchangeOidcCode(code: string, totpToken?: string) {
@@ -580,6 +588,9 @@ export class AuthService implements OnDestroy {
       avatarDataUrl: result.user.avatarDataUrl || '',
       avatarPreset: result.user.avatarPreset || 'cat',
       showPastReminders: result.user.showPastReminders === true,
+      // Fork tech-kev (SOF-106): without these, every page load in the browser
+      // showed the default settings until the first sync had finished.
+      uiPreferences: normalizeUiPreferences(result.user.uiPreferences),
       inheritSharedLabels: result.user.inheritSharedLabels !== false,
       inheritSharedBinders: result.user.inheritSharedBinders !== false,
       totpEnabled: result.user.totpEnabled,
@@ -922,7 +933,13 @@ export class AuthService implements OnDestroy {
   async restoreFromBackup(file: File) {
     const formData = new FormData();
     formData.append('backup', file);
-    return await firstValueFrom(this.http.post<{ success: boolean }>(`${this.apiUrl}/setup/restore`, formData));
+    return await firstValueFrom(this.http.post<{ success: boolean }>(`${this.apiUrl}/setup/restore`, formData, { headers: this.setupHeaders() }));
+  }
+
+  // The setup token from a provider's setup link, if the app was opened with one.
+  private setupHeaders() {
+    const token = setupToken();
+    return token ? new HttpHeaders({ 'X-Kept-Setup-Token': token }) : undefined;
   }
 
 

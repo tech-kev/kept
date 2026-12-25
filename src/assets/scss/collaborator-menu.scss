@@ -1,4 +1,6 @@
 .collaboratorMenu {
+    // It's attached to the page body, outside the app's own font rules.
+    font-family: Roboto, Arial, sans-serif;
     background: #fff;
     border: 1px solid #dadce0;
     border-radius: 8px;
@@ -7,6 +9,7 @@
     display: flex;
     flex-direction: column;
     min-width: 300px;
+    max-width: min(420px, calc(100vw - 24px));
     padding: 16px 0 0;
     z-index: 1000;
 
@@ -82,6 +85,9 @@
 
                 .collaborator-avatar {
                     border-radius: 50%;
+                    box-sizing: border-box;
+                    // An animal avatar is a span; inline, it shows only its border.
+                    display: block;
                     height: 100%;
                     width: 100%;
                     object-fit: cover;
@@ -105,6 +111,15 @@
                 }
             }
 
+            // The name, with where the access comes from under it ("Via Recipes").
+            .share-user-text {
+                display: flex;
+                flex: 1;
+                flex-direction: column;
+                gap: 1px;
+                min-width: 0;
+            }
+
             .user-name {
                 flex: 1;
                 font-family: Roboto, Arial, sans-serif;
@@ -113,6 +128,16 @@
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            .share-user-via {
+                color: #5f6368;
+                font-family: Roboto, Arial, sans-serif;
+                font-size: 12px;
+                line-height: 16px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
             }
 
             .owner-pill {
@@ -198,6 +223,8 @@ body:not(.light-theme) .collaboratorMenu {
         color: #e8eaed;
     }
 
+    .user-list .share-user .share-user-via { color: #9aa0a6; }
+
     .hint {
         color: #bdc1c6;
     }
@@ -223,5 +250,111 @@ body:not(.light-theme) .collaboratorMenu {
     .actions button:hover,
     .actions button:last-child:hover {
         background: rgba(232, 234, 237, 0.08);
+    }
+}
+
+// Edit or View for each person a note is shared with (#138): a toggle on the
+// row with a mouse, a chip that opens their choices on touch screens.
+.collaboratorMenu {
+    .access-toggle {
+        border: 1px solid #dadce0;
+        border-radius: 6px;
+        display: inline-flex;
+        flex-shrink: 0;
+        margin-left: 8px;
+        overflow: hidden;
+
+        button {
+            background: transparent;
+            border: 0;
+            color: #5f6368;
+            cursor: pointer;
+            font: 500 12px/1 Roboto, Arial, sans-serif;
+            padding: 6px 10px;
+
+            &.on { background: #e8f0fe; color: #1967d2; }
+            &:not(.on):hover { background: #f1f3f4; }
+            &:focus-visible { outline: 2px solid #1a73e8; outline-offset: -2px; }
+        }
+    }
+
+    .access-chip {
+        align-items: center;
+        color: #5f6368;
+        display: inline-flex;
+        flex-shrink: 0;
+        font: 500 13px Roboto, Arial, sans-serif;
+        gap: 2px;
+        margin-left: 8px;
+        .material-symbols-outlined { font-size: 18px; }
+    }
+
+    .access-sheet {
+        border-top: 1px solid #dadce0;
+        display: flex;
+        flex-direction: column;
+
+        button {
+            align-items: center;
+            background: transparent;
+            border: 0;
+            color: #3c4043;
+            cursor: pointer;
+            display: flex;
+            font-family: Roboto, Arial, sans-serif;
+            gap: 14px;
+            min-height: 48px;
+            padding: 8px 16px;
+            text-align: start;
+            width: 100%;
+
+            &:hover { background: #f1f3f4; }
+            &:disabled { cursor: default; opacity: 0.6; }
+            .material-symbols-outlined { color: #5f6368; font-size: 20px; }
+        }
+
+        .access-sheet-back {
+            border-bottom: 1px solid #dadce0;
+            font-size: 14px;
+            font-weight: 500;
+            .user-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        }
+
+        .access-option-text {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            gap: 2px;
+            strong { font-size: 14px; font-weight: 500; }
+            small { color: #5f6368; font-size: 12px; }
+        }
+
+        .access-option.selected {
+            background: #e8f0fe;
+            color: #1967d2;
+            .material-symbols-outlined { color: #1967d2; }
+        }
+
+        .stop-sharing, .stop-sharing .material-symbols-outlined { color: #d93025; }
+    }
+}
+
+body:not(.light-theme) .collaboratorMenu {
+    .access-toggle {
+        border-color: #5f6368;
+        button { color: #bdc1c6; }
+        button.on { background: rgba(138, 180, 248, 0.24); color: #d2e3fc; }
+        button:not(.on):hover { background: rgba(232, 234, 237, 0.08); }
+    }
+    .access-chip { color: #bdc1c6; }
+    .access-sheet {
+        border-color: #3c4043;
+        button { color: #e8eaed; }
+        button:hover { background: rgba(232, 234, 237, 0.08); }
+        button .material-symbols-outlined, .access-option-text small { color: #bdc1c6; }
+        .access-sheet-back { border-color: #3c4043; }
+        .access-option.selected { background: rgba(138, 180, 248, 0.24); color: #d2e3fc; }
+        .access-option.selected .material-symbols-outlined { color: #d2e3fc; }
+        .stop-sharing, .stop-sharing .material-symbols-outlined { color: #f28b82; }
     }
 }

@@ -84,6 +84,24 @@
     "app.could_not_open_device_storage": [
       "src/app/app.component.ts"
     ],
+    "app.dismiss_notification_prompt": [
+      "src/app/app.component.ts"
+    ],
+    "app.dismiss_paused_server_notice": [
+      "src/app/app.component.ts"
+    ],
+    "app.enable_notifications": [
+      "src/app/app.component.ts"
+    ],
+    "app.manage_account": [
+      "src/app/app.component.ts"
+    ],
+    "app.notification_permission_description": [
+      "src/app/app.component.ts"
+    ],
+    "app.notification_permission_prompt": [
+      "src/app/app.component.ts"
+    ],
     "appearance.background": [
       "src/app/components/note-appearance-picker/note-appearance-picker.component.html"
     ],
@@ -208,10 +226,16 @@
     "backgrounds.travel": [
       "shared/note-palette.json"
     ],
+    "binder_sharing.can_add_and_change_notes": [
+      "src/app/components/sidenav/sidenav.component.html"
+    ],
+    "binder_sharing.can_see_notes_but_not_change_them": [
+      "src/app/components/sidenav/sidenav.component.html"
+    ],
     "binder_sharing.delete_confirm": [
       "src/app/components/sidenav/sidenav.component.ts"
     ],
-    "binder_sharing.explanation": [
+    "binder_sharing.explanation_access": [
       "src/app/components/sidenav/sidenav.component.html"
     ],
     "binder_sharing.leave": [
@@ -236,6 +260,12 @@
     "binder_sharing.received": [
       "src/app/components/sidenav/sidenav.component.html"
     ],
+    "binder_sharing.received_view_only": [
+      "src/app/components/sidenav/sidenav.component.html"
+    ],
+    "binder_sharing.remove_from_binder": [
+      "src/app/components/sidenav/sidenav.component.html"
+    ],
     "binder_sharing.remove_note": [
       "src/app/components/input/input.component.html",
       "src/app/components/navbar/navbar.component.html",
@@ -253,6 +283,9 @@
     "binder_sharing.via": [
       "src/app/components/input/input.component.html",
       "src/app/components/notes/notes.component.html"
+    ],
+    "binder_sharing.view_only_banner": [
+      "src/app/components/main/main.component.html"
     ],
     "binder_sharing.working": [
       "src/app/components/sidenav/sidenav.component.html"
@@ -497,7 +530,7 @@
       "src/app/components/sidenav/sidenav.component.html"
     ],
     "common.other": [
-      "src/app/components/input/input.component.html"
+      "src/app/components/input/input.component.ts"
     ],
     "common.password": [
       "src/app/components/auth/invite-accept/invite-accept.component.html",
@@ -640,6 +673,10 @@
       "src/app/components/input/input.component.html",
       "src/app/components/location-map-picker/location-map-picker.component.html"
     ],
+    "input.access_for_value0": [
+      "src/app/components/input/input.component.html",
+      "src/app/components/notes/notes.component.html"
+    ],
     "input.add_image": [
       "src/app/components/input/input.component.html",
       "src/app/components/notes/notes.component.html"
@@ -676,6 +713,14 @@
     ],
     "input.at_a_specific_moment": [
       "src/app/components/input/input.component.html"
+    ],
+    "input.can_change_the_note": [
+      "src/app/components/input/input.component.html",
+      "src/app/components/notes/notes.component.html"
+    ],
+    "input.can_see_it_but_not_change_it": [
+      "src/app/components/input/input.component.html",
+      "src/app/components/notes/notes.component.html"
     ],
     "input.canvas_background": [
       "src/app/components/input/input.component.html"
@@ -796,6 +841,10 @@
     "input.e_g_parking_spot": [
       "src/app/components/input/input.component.html"
     ],
+    "input.edit": [
+      "src/app/components/input/input.component.html",
+      "src/app/components/notes/notes.component.html"
+    ],
     "input.edit_saved_place": [
       "src/app/components/input/input.component.html"
     ],
@@ -839,6 +888,9 @@
     ],
     "input.highlighter": [
       "src/app/components/input/input.component.html"
+    ],
+    "input.gym": [
+      "src/app/components/input/input.component.ts"
     ],
     "input.home": [
       "src/app/components/input/input.component.ts"
@@ -1090,6 +1142,9 @@
       "src/app/components/input/input.component.html",
       "src/app/components/notes/notes.component.html"
     ],
+    "input.shared_with_you_as_view_only": [
+      "src/app/components/input/input.component.html"
+    ],
     "input.shared_with_you_only_the_owner_can_change_access": [
       "src/app/components/input/input.component.html",
       "src/app/components/notes/notes.component.html"
@@ -1105,6 +1160,10 @@
     ],
     "input.start_note_as": [
       "src/app/components/input/input.component.html"
+    ],
+    "input.stop_sharing": [
+      "src/app/components/input/input.component.html",
+      "src/app/components/notes/notes.component.html"
     ],
     "input.switch": [
       "src/app/components/input/input.component.html"
@@ -1139,6 +1198,13 @@
       "src/app/components/notes/notes.component.html"
     ],
     "input.uploading": [
+      "src/app/components/input/input.component.html"
+    ],
+    "input.view": [
+      "src/app/components/input/input.component.html",
+      "src/app/components/notes/notes.component.html"
+    ],
+    "input.view_only": [
       "src/app/components/input/input.component.html"
     ],
     "input.when_i_arrive": [
@@ -1525,6 +1591,7 @@
       "src/app/components/auth/login/login.component.html"
     ],
     "login.this_server_s_kept_cloud_plan_has_ended_so_it_s_paused": [
+      "src/app/app.component.ts",
       "src/app/components/auth/login/login.component.ts"
     ],
     "login.too_many_sign_in_attempts_please_try_again_later": [
@@ -1605,6 +1672,9 @@
       "src/app/components/main/main.component.ts"
     ],
     "main.could_not_validate_smart_capture_plan": [
+      "src/app/components/main/main.component.ts"
+    ],
+    "main.couldn_t_come_up_with_items_for_that_list_try_listing_them": [
       "src/app/components/main/main.component.ts"
     ],
     "main.dismiss": [
@@ -1722,6 +1792,9 @@
       "src/app/components/settings/settings.component.html"
     ],
     "main.smart_capture_did_not_return_an_action_plan": [
+      "src/app/components/main/main.component.ts"
+    ],
+    "main.smart_capture_is_still_getting_ready_on_this_phone_try_again_in_a": [
       "src/app/components/main/main.component.ts"
     ],
     "main.smart_capture_is_waiting_for_the_ios_planning_plugin": [
@@ -1930,6 +2003,9 @@
       "src/app/services/native-workspace.service.ts"
     ],
     "native_workspace.this_change_must_be_reviewed_against_the_current_note": [
+      "src/app/services/native-workspace.service.ts"
+    ],
+    "native_workspace.this_note_is_view_only": [
       "src/app/services/native-workspace.service.ts"
     ],
     "native_workspace.unlock_the_note_in_kept_before_applying_a_queued_structural_edit": [
@@ -2365,11 +2441,17 @@
     "notes.value0_more": [
       "src/app/components/notes/notes.component.html"
     ],
+    "notes.view_only_shared_by_name": [
+      "src/app/components/notes/notes.component.html"
+    ],
     "notes.warn": [
       "src/app/components/notes/notes.component.html"
     ],
     "notes.would_you_like_to_delete_the_rest_of_the_demo_notes_too": [
       "src/app/services/shared.service.ts"
+    ],
+    "notes.you_can_edit_this_note": [
+      "src/app/components/notes/notes.component.html"
     ],
     "offline_smart_capture.at_least_one_action_is_required": [
       "src/app/services/offline-smart-capture.service.ts"
@@ -3102,6 +3184,12 @@
     "settings.follow_system_appearance": [
       "src/app/components/settings/settings.component.html"
     ],
+    "settings.im_boring": [
+      "src/app/components/settings/settings.component.html"
+    ],
+    "settings.replace_kepts_adorable_mascot_with_a_boring_minimalist_icon": [
+      "src/app/components/settings/settings.component.html"
+    ],
     "settings.from_appleid_apple_com": [
       "src/app/components/settings/settings.component.html"
     ],
@@ -3522,6 +3610,9 @@
     "settings.this_server_requires_single_sign_on_with_value0_keep_your_account": [
       "src/app/components/settings/settings.component.html"
     ],
+    "settings.tick_checklist_items_from_the_notes_overview": [
+      "src/app/components/settings/settings.component.html"
+    ],
     "settings.to_complete_authorization": [
       "src/app/components/settings/settings.component.html"
     ],
@@ -3541,6 +3632,9 @@
       "src/app/components/settings/settings.component.html"
     ],
     "settings.turn_off_to_label_notes_shared_with_you_yourself_your_choices_won": [
+      "src/app/components/settings/settings.component.html"
+    ],
+    "settings.turn_off_to_open_the_note_instead_when_you_tap_a_checkbox_applies": [
       "src/app/components/settings/settings.component.html"
     ],
     "settings.turn_off_to_place_notes_shared_with_you_in_your_own_binders_your_": [
@@ -4470,7 +4564,7 @@
       "java/xyz/keepitkept/app/workspace/ServerSignInDialog.kt:305"
     ],
     "common.save": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:188"
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:195"
     ],
     "common.sign_in": [
       "java/xyz/keepitkept/app/workspace/ServerSignInDialog.kt:362",
@@ -4794,31 +4888,54 @@
       "java/xyz/keepitkept/app/plugins/KeptWebBridgePlugin.kt:149"
     ],
     "keptwidgetconfigactivity.add_widget": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:188"
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:195"
     ],
     "keptwidgetconfigactivity.by_binder": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:128"
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:129"
     ],
     "keptwidgetconfigactivity.by_label": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:113"
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:114"
+    ],
+    "keptwidgetconfigactivity.checklists": [
+      "java/xyz/keepitkept/app/widget/KeptSingleNoteWidgetConfigActivity.kt:108",
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:182"
     ],
     "keptwidgetconfigactivity.choose_what_this_widget_shows_and_how_it_looks": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:72"
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:73"
+    ],
+    "keptwidgetconfigactivity.default": [
+      "java/xyz/keepitkept/app/widget/WidgetSettingsViews.kt:16"
+    ],
+    "keptwidgetconfigactivity.extra_large": [
+      "java/xyz/keepitkept/app/widget/WidgetSettingsViews.kt:18"
+    ],
+    "keptwidgetconfigactivity.large": [
+      "java/xyz/keepitkept/app/widget/WidgetSettingsViews.kt:17"
+    ],
+    "keptwidgetconfigactivity.manual_order": [
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:155"
     ],
     "keptwidgetconfigactivity.most_recent_first": [
       "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:153"
     ],
     "keptwidgetconfigactivity.note_creation_buttons": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:170"
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:169"
+    ],
+    "keptwidgetconfigactivity.note_text_size": [
+      "java/xyz/keepitkept/app/widget/KeptSingleNoteWidgetConfigActivity.kt:105",
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:178"
     ],
     "keptwidgetconfigactivity.pinned_first_then_most_recent": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:160"
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:154"
     ],
     "keptwidgetconfigactivity.show_buttons_beside_the_widget": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:172"
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:171"
     ],
     "keptwidgetconfigactivity.sort_order": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:147"
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:148"
+    ],
+    "keptwidgetconfigactivity.tap_a_checklist_item_to_tick_it": [
+      "java/xyz/keepitkept/app/widget/WidgetSettingsViews.kt:50"
     ],
     "keptworkspaceplugin.invalid_request": [
       "java/xyz/keepitkept/app/plugins/KeptWorkspacePlugin.kt:71"
@@ -4852,6 +4969,9 @@
     ],
     "localmodelmanager.model_download_failed_with_status_connection_responsecode": [
       "java/xyz/keepitkept/app/models/LocalModelManager.kt:89"
+    ],
+    "localmodelmanager.the_downloaded_model_didn_t_match_the_expected_file": [
+      "java/xyz/keepitkept/app/models/LocalModelManager.kt:146"
     ],
     "localmodelmanager.unknown_download_error": [
       "java/xyz/keepitkept/app/models/LocalModelManager.kt:127"
@@ -5139,11 +5259,11 @@
       "java/xyz/keepitkept/app/widget/KeptWidgetRemoteViewsService.kt:67"
     ],
     "widget_mode_pinned.pinned_notes": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:98",
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:99",
       "java/xyz/keepitkept/app/widget/KeptWidgetProvider.kt:39"
     ],
     "widget_mode_recent.recent_notes": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:91",
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:92",
       "java/xyz/keepitkept/app/widget/KeptWidgetProvider.kt:40",
       "java/xyz/keepitkept/app/widget/KeptWidgetProvider.kt:45",
       "res/layout/widget_kept.xml#widget_mode_recent__recent_notes",
@@ -5168,7 +5288,7 @@
       "res/layout/widget_kept.xml#widget_refresh_description__refresh"
     ],
     "widget_settings_description.widget_settings": [
-      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:65",
+      "java/xyz/keepitkept/app/widget/KeptWidgetConfigActivity.kt:66",
       "java/xyz/keepitkept/app/widget/KeptWidgetProvider.kt:50",
       "res/layout/widget_kept.xml#widget_settings_description__widget_settings"
     ],
@@ -6035,6 +6155,9 @@
     ],
     "watch.stop": [
       "KeptWatch Watch App/RecordView.swift:33"
+    ],
+    "watch.view_only": [
+      "KeptWatch Watch App/NotesViews.swift:172"
     ],
     "watch.voice_failed": [
       "KeptWatch Watch App/HomeView.swift:70"

@@ -56,8 +56,15 @@ interface AndroidSmartCaptureStatus {
     baseModelName?: string;
     reasonUnavailable?: string;
     statusCode?: string;
+    structuredOutput?: boolean;
   };
   localModel?: AndroidLocalModelStatus;
+  lastRun?: {
+    provider: AndroidSmartCaptureProvider;
+    baseModelName?: string;
+    structuredOutput?: boolean;
+    at?: string;
+  } | null;
 }
 
 interface SmartCaptureResult {
@@ -188,6 +195,12 @@ export class MainComponent implements OnInit, AfterViewInit, OnDestroy {
 
   showDeviceSyncInvite = false;
   private destroyed = false;
+
+  // The shared binder on screen, when it's shared with you as view only (#138).
+  viewOnlyBinder() {
+    const id = Number(this.router.url.match(/^\/shared-binder\/(\d+)/)?.[1]);
+    return id ? this.Shared.sharedBinders.find(binder => binder.id === id && binder.viewOnly) || null : null;
+  }
 
   constructor(
     public Shared: SharedService,
@@ -654,7 +667,12 @@ export class MainComponent implements OnInit, AfterViewInit, OnDestroy {
       }
       await this.receiveSmartCapture({ transcript: command, actionPlan: result?.actionPlan });
     } catch (error: any) {
-      this.smartCaptureError = error?.message || 'Could not prepare the Smart Capture proposal.';
+      // The Android plugin rejects with a code for errors meant for the user, so they can be translated.
+      this.smartCaptureError = error?.code === 'smart_capture_no_items'
+        ? uiText('main.couldn_t_come_up_with_items_for_that_list_try_listing_them')
+        : error?.code === 'smart_capture_preparing'
+          ? uiText('main.smart_capture_is_still_getting_ready_on_this_phone_try_again_in_a')
+          : error?.message || uiText('main.could_not_prepare_the_smart_capture_proposal');
     } finally {
       this.smartCaptureLoading = false;
     }
@@ -795,7 +813,12 @@ export class MainComponent implements OnInit, AfterViewInit, OnDestroy {
     try {
       const status = await KeptSmartCapture.getStatus();
       this.androidSmartCaptureStatus = status;
-      if (this.androidLocalModelInstalled(status)) {
+      if (this.androidNanoAvailable(status)) {
+        // Gemini Nano is built into the phone, so the Gemma download isn't needed.
+        this.smartCaptureAvailable = true;
+        this.smartCaptureProvider = 'gemini-nano';
+        this.showGemmaFallbackInstallPrompt = false;
+      } else if (this.androidLocalModelInstalled(status)) {
         this.smartCaptureAvailable = true;
         this.smartCaptureProvider = 'local-model';
         this.showGemmaFallbackInstallPrompt = false;
@@ -823,7 +846,7 @@ export class MainComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private androidNanoAvailable(status: AndroidSmartCaptureStatus | any): boolean {
-    return false;
+    return status?.available === true && this.androidStatusProvider(status) === 'gemini-nano';
   }
 
   private androidLocalModelInstalled(status: AndroidSmartCaptureStatus | any): boolean {
