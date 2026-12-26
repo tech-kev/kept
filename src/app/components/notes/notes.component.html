@@ -165,7 +165,7 @@
           @let noteIsLinkOnly = isLinkOnlyNote(note);
           @let noteHasTitle = hasVisibleNoteTitle(note);
           @let lockedHidden = lockedCardHidden(note);
-          <div class="note-main" [class.note-main--link-only]="noteIsLinkOnly"
+          <div class="note-main" (click)="openModalFromCard(noteEL, note, $event)" [class.note-main--link-only]="noteIsLinkOnly"
           [class.note-main--image-cover]="noteCoverImages(note).length && !lockedHidden"
           [class.note-main--untitled]="!noteHasTitle && !noteIsLinkOnly" [class.has-note-pattern]="!!note.pattern && !hasRealBgImage(note.bgImage)"
           [ngStyle]="{'background-color':noteFill(note),'border-color':note.bgColor,'background-image' : noteBackground(note), '--hl': noteHighlight(note), 'color': noteTextColor(note)}">
