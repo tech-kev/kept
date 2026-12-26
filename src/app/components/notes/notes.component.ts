@@ -1184,6 +1184,15 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     return true
   }
 
+  // Fork tech-kev: the empty parts of a card (its padding, beside the reminder,
+  // around the toolbar icons) open the note too, not just its text. The text and
+  // link strips open it themselves; controls keep their own action.
+  private readonly noteCardControl = '.note-preview-frame, .keep-link-strips, button, a, input, [role="button"], .shared-indicator, .label-container, .reminder-chip, .reminder-picker, .icons > *'
+  openModalFromCard(clickedNote: HTMLDivElement, noteData: NoteI, event: Event) {
+    if ((event.target as Element).closest(this.noteCardControl)) return
+    void this.openModal(clickedNote, noteData)
+  }
+
   mouseDownEvent = (event: Event) => {
     const target = event.target as HTMLElement
     const isTooltipOpen = !!document.querySelector('[data-is-tooltip-open="true"]')
