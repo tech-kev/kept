@@ -75,7 +75,26 @@ def copySharedAssets = tasks.register("copyKeptSharedAssets", Copy) {
     into sharedAssetsDir.map { it.dir("kept") }
 }
 android.sourceSets.main.assets.srcDir(sharedAssetsDir)
+// Protokoll zwischen Handy- und Uhr-App, auch im Modul :wear eingebunden.
+android.sourceSets.main.java.srcDir(rootProject.file('wear-shared/java'))
 tasks.named("preBuild") { dependsOn(copySharedAssets) }
+
+// Release-Builds bringen die Uhr-App desselben Builds mit: So aktualisiert sie sich über
+// das Handy (WatchAppUpdate.kt), und beide Versionen passen immer zusammen.
+def watchAppDir = layout.buildDirectory.dir("generated/keptWatchApp")
+def bundleWatchApp = tasks.register("bundleKeptWatchApp", Copy) {
+    dependsOn(":wear:assembleRelease")
+    from(rootProject.file("wear/build/outputs/apk/release")) {
+        include "wear-release.apk"
+        rename { "kept-wear.apk" }
+    }
+    into watchAppDir.map { it.dir("wear") }
+}
+android.sourceSets.release.assets.srcDir(watchAppDir)
+tasks.named("preBuild") { mustRunAfter(bundleWatchApp) }
+tasks.configureEach { task ->
+    if (task.name == "preReleaseBuild") task.dependsOn(bundleWatchApp)
+}
 
 repositories {
     flatDir{
@@ -96,6 +115,8 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-runtime-ktx:2.10.0"
     implementation "androidx.work:work-runtime-ktx:2.12.0"
     implementation "com.google.android.gms:play-services-location:21.4.0"
+    // Uhr-App: Wear Data Layer
+    implementation "com.google.android.gms:play-services-wearable:19.0.0"
     implementation "com.caverock:androidsvg-aar:1.4"
     // Smart Capture: Gemini Nano (ML Kit GenAI) und lokales Gemma-Modell (MediaPipe)
     implementation "com.google.mlkit:genai-prompt:1.0.0-beta5"
@@ -112,6 +133,7 @@ dependencies {
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     testImplementation "org.json:json:20250517"
+    testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')

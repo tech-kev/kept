@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_dictate">Notiz diktieren</string>
+    <string name="action_type">Notiz tippen</string>
+    <string name="action_delete">Löschen</string>
+    <string name="action_retry">Erneut senden</string>
+    <string name="action_refresh">Aktualisieren</string>
+    <string name="prompt_new_note">Neue Notiz</string>
+    <string name="saved">Gespeichert</string>
+    <string name="saved_waiting">Auf der Uhr gesichert</string>
+    <string name="note_waiting">Wartet auf das Handy</string>
+    <string name="note_failed">Nicht gespeichert</string>
+    <string name="note_failed_text">Der Server hat diese Notiz nicht angenommen.</string>
+    <string name="note_locked">Gesperrte Notiz</string>
+    <string name="note_locked_text">Öffne diese Notiz auf dem Handy.</string>
+    <string name="note_images">Enthält Bilder</string>
+    <string name="note_image_only">Bild</string>
+    <string name="note_truncated">Den Rest liest du auf dem Handy</string>
+    <string name="note_pinned">Angepinnt</string>
+    <string name="note_empty">Leere Notiz</string>
+    <string name="note_gone">Diese Notiz gibt es nicht mehr.</string>
+    <plurals name="items_more">
+        <item quantity="one">+%1$d weiterer Eintrag</item>
+        <item quantity="other">+%1$d weitere Einträge</item>
+    </plurals>
+    <plurals name="items_done">
+        <item quantity="one">%1$d erledigt</item>
+        <item quantity="other">%1$d erledigt</item>
+    </plurals>
+    <string name="list_empty">Noch keine Notizen</string>
+    <string name="status_loading">Notizen werden vom Handy geholt …</string>
+    <string name="status_no_phone">Handy nicht verbunden</string>
+    <string name="status_no_app">Installiere oder aktualisiere Kept auf dem Handy</string>
+    <string name="status_offline">Handy erreicht den Kept-Server nicht</string>
+    <string name="status_signed_out">Öffne Kept auf dem Handy und melde dich an</string>
+    <string name="update_install">Update installieren</string>
+    <string name="update_loading">Update wird geladen …</string>
+    <string name="update_installing">Wird installiert …</string>
+    <string name="update_failed">Update fehlgeschlagen. Nochmal</string>
+    <string name="input_missing">Keine Eingabe-App gefunden</string>
+    <string name="tile_label">Neue Notiz</string>
+    <string name="tile_description">Notiz mit einem Tipp diktieren oder schreiben</string>
+</resources>

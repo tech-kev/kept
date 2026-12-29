@@ -1,0 +1,88 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+import groovy.json.JsonSlurper
+
+// Uhr-App (Wear OS). Version, Paket-ID und Signatur müssen zur Handy-App passen:
+// Die Play Services verbinden nur Apps mit gleicher ID und gleichem Schlüssel.
+def keptVersion = new JsonSlurper().parse(rootProject.file('../../../package.json')).version
+def keptVersionCode = (System.getenv('KEPT_VERSION_CODE') ?: '1').toInteger()
+def keystorePath = System.getenv('KEPT_KEYSTORE_FILE')
+def hasReleaseKeystore = keystorePath && file(keystorePath).exists()
+
+android {
+    namespace = "de.techkev.kept.watch"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "de.techkev.kept"
+        // Pixel Watch (1. Generation) kam mit Wear OS 3.5 = API 30.
+        minSdkVersion 30
+        targetSdkVersion 35
+        versionCode keptVersionCode
+        versionName "${keptVersion}.${keptVersionCode}"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv('KEPT_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEPT_KEY_ALIAS')
+                keyPassword System.getenv('KEPT_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+        release {
+            // R8 macht auf der Uhr den Unterschied zwischen ruckelnd und flüssig.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (hasReleaseKeystore) signingConfig signingConfigs.release
+        }
+    }
+    buildFeatures {
+        compose true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    kotlinOptions {
+        jvmTarget = '21'
+    }
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+    sourceSets.main.java.srcDir(rootProject.file('wear-shared/java'))
+}
+
+dependencies {
+    implementation "androidx.core:core-ktx:$androidxCoreVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.activity:activity-compose:1.11.0"
+    implementation "androidx.lifecycle:lifecycle-runtime-compose:2.10.0"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
+    implementation "com.google.android.gms:play-services-wearable:19.0.0"
+
+    // 1.7 verlangt compileSdk 37 und AGP 9.
+    implementation "androidx.wear.compose:compose-material3:1.6.2"
+    implementation "androidx.wear.compose:compose-foundation:1.6.2"
+    implementation "androidx.wear.compose:compose-navigation:1.6.2"
+    implementation "androidx.wear:wear-input:1.2.0"
+
+    implementation "androidx.wear.tiles:tiles:1.6.2"
+    implementation "androidx.wear.protolayout:protolayout-material3:1.4.2"
+    implementation "androidx.concurrent:concurrent-futures:1.3.0"
+
+    testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.json:json:20250517"
+    testImplementation "org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test:runner:1.7.0"
+}

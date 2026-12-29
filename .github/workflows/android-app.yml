@@ -1,7 +1,8 @@
 # Fork-eigener Workflow (tech-kev/kept): baut die Android-App aus apps/android
 # samt dem Angular-Frontend dieses Repos und veröffentlicht die signierte APK
 # als eigenes Release pro Build (Tag android-v<version>), damit Obtainium Updates
-# erkennt. Details: apps/android/README.md
+# erkennt. Die Uhr-App (Wear OS) entsteht im selben Lauf mit demselben Schlüssel,
+# sonst verbinden sich die beiden nicht. Details: apps/android/README.md
 name: android-app
 
 on:
@@ -84,13 +85,16 @@ jobs:
         run: |
           version=$(node -p "require('./package.json').version").${GITHUB_RUN_NUMBER}
           cp apps/android/android/app/build/outputs/apk/release/app-release.apk kept-android.apk
+          cp apps/android/android/wear/build/outputs/apk/release/wear-release.apk kept-wear.apk
           echo "file=kept-android.apk" >> "$GITHUB_OUTPUT"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:
           name: kept-android-${{ steps.apk.outputs.version }}
-          path: ${{ steps.apk.outputs.file }}
+          path: |
+            kept-android.apk
+            kept-wear.apk
           retention-days: 30
 
       # Ein Release pro Build, als "latest" markiert (keine Vorabversion), damit
@@ -106,6 +110,13 @@ jobs:
           gh release create "android-v${VERSION}" "$FILE" --title "Kept Android ${VERSION}" --notes "$notes" --target "$GITHUB_SHA" --latest
           # Früheres festes Release aus der Zeit vor Obtainium.
           gh release delete android-latest --cleanup-tag --yes 2>/dev/null || true
-          gh release list --limit 100 --json tagName,createdAt \
-            --jq '[.[] | select(.tagName | startswith("android-v"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' |
-            while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done
+          # Uhr-App als eigenes Release und Vorabversion: Obtainium überspringt
+          # Vorabversionen und bietet am Handy weiterhin nur die Handy-App an.
+          gh release create "wear-v${VERSION}" kept-wear.apk --title "Kept Wear OS ${VERSION}" \
+            --notes "Uhr-App passend zur Android-App ${VERSION}. Installation per adb, siehe apps/android/README.md." \
+            --target "$GITHUB_SHA" --prerelease --latest=false
+          for prefix in android-v wear-v; do
+            gh release list --limit 100 --json tagName,createdAt \
+              --jq "[.[] | select(.tagName | startswith(\"$prefix\"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName" |
+              while read -r tag; do gh release delete "$tag" --cleanup-tag --yes; done
+          done

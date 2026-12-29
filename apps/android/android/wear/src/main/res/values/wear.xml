@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Daran erkennt die Handy-App, dass die Uhr-App installiert ist (siehe wear-shared/WearProtocol.kt). -->
+<resources>
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>kept_watch</item>
+    </string-array>
+</resources>

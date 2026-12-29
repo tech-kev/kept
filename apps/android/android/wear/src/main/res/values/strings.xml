@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Kept</string>
+    <string name="action_dictate">Dictate note</string>
+    <string name="action_type">Type note</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_retry">Send again</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="prompt_new_note">New note</string>
+    <string name="saved">Saved</string>
+    <string name="saved_waiting">Saved on watch</string>
+    <string name="note_waiting">Waiting for phone</string>
+    <string name="note_failed">Not saved</string>
+    <string name="note_failed_text">The server did not accept this note.</string>
+    <string name="note_locked">Locked note</string>
+    <string name="note_locked_text">Open this note on your phone.</string>
+    <string name="note_images">Contains images</string>
+    <string name="note_image_only">Image</string>
+    <string name="note_truncated">Read the rest on your phone</string>
+    <string name="note_pinned">Pinned</string>
+    <string name="note_empty">Empty note</string>
+    <string name="note_gone">This note no longer exists.</string>
+    <plurals name="items_more">
+        <item quantity="one">+%1$d more item</item>
+        <item quantity="other">+%1$d more items</item>
+    </plurals>
+    <plurals name="items_done">
+        <item quantity="one">%1$d completed</item>
+        <item quantity="other">%1$d completed</item>
+    </plurals>
+    <string name="list_empty">No notes yet</string>
+    <string name="status_loading">Fetching notes from your phone…</string>
+    <string name="status_no_phone">Phone not connected</string>
+    <string name="status_no_app">Install or update Kept on your phone</string>
+    <string name="status_offline">Phone can\'t reach the Kept server</string>
+    <string name="status_signed_out">Open Kept on your phone and sign in</string>
+    <string name="update_install">Install update</string>
+    <string name="update_loading">Loading update…</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_failed">Update failed. Try again</string>
+    <string name="input_missing">No input app found</string>
+    <string name="tile_label">New note</string>
+    <string name="tile_description">Dictate or type a note with one tap</string>
+</resources>
