@@ -34,6 +34,7 @@ import de.techkev.kept.server.ServerSignInActivity
 import de.techkev.kept.server.WebBootstrap
 import de.techkev.kept.share.ShareIntake
 import de.techkev.kept.util.PluginScope
+import de.techkev.kept.wear.WearBridge
 import de.techkev.kept.widget.WidgetAuth
 import de.techkev.kept.widget.WidgetIntents
 import de.techkev.kept.widget.WidgetUpdates
@@ -164,6 +165,8 @@ class MainActivity : BridgeActivity() {
                 ServerReminderSync.onSessionChanged(context, syncImmediately = true)
                 // SOF-168: Notiz-Änderungen im Hintergrund vorab holen, das Frontend übernimmt sie beim Öffnen.
                 NoteSyncPrefetch.onSessionChanged(context, syncImmediately = true)
+                // Stand dieser Sitzung (auch eine Abmeldung) an die Uhr weitergeben.
+                WearBridge.schedule(context)
             }
         }
     }

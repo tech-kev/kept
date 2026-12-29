@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import de.techkev.kept.notifications.DebugLog
 import de.techkev.kept.reminders.ServerReminderSync
 import de.techkev.kept.server.ServerHttp
+import de.techkev.kept.wear.WearBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -224,7 +225,10 @@ object NoteSyncPrefetch {
 class NoteSyncPrefetchWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
-            if (NoteSyncPrefetch.fetch(applicationContext)) Result.success() else Result.retry()
+            val fetched = NoteSyncPrefetch.fetch(applicationContext)
+            // Bei der Gelegenheit auch die Uhr auf Stand bringen (ohne Uhr ein kurzer Leerlauf).
+            WearBridge.sync(applicationContext)
+            if (fetched) Result.success() else Result.retry()
         } catch (error: IOException) {
             DebugLog.add(applicationContext, "note prefetch: ${error.message}")
             Result.retry()

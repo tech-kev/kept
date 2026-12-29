@@ -98,6 +98,21 @@
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- Uhr-App (Wear OS): Play Services wecken den Dienst, sobald die Uhr etwas schickt -->
+        <service
+            android:name=".wear.WearBridgeService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/kept/outbox" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:path="/kept/refresh" />
+                <data android:scheme="wear" android:host="*" android:path="/kept/update" />
+            </intent-filter>
+        </service>
+
         <!-- Widgets -->
         <receiver
             android:name=".widget.ListWidgetProvider"
