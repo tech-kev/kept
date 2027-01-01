@@ -354,13 +354,8 @@ export class ReminderService {
     return this.reminders$.value.find(r => r.noteId === noteId && r.status === 'fired');
   }
 
-  showArchivedReminderNotice(note: Pick<NoteI, 'archived' | 'trashed'>) {
-    if (note.archived && !note.trashed) {
-      this.showSnackbar(uiText('reminder.reminders_are_paused_while_this_note_is_archived'));
-    }
-  }
-
-  updateNoteLifecycle(notes: Array<{ id?: number; archived?: boolean; trashed?: boolean }>) {
+  // Fork tech-kev: only Trash pauses reminders. Archived notes keep theirs, as in Google Keep.
+  updateNoteLifecycle(notes: Array<{ id?: number; trashed?: boolean }>) {
     let changed = false;
     // Fork tech-kev: collect newly inactive notes first and deactivate them in one pass. Per note this
     // queried the service worker's notifications once, thousands of times in parallel after a reload.
@@ -368,7 +363,7 @@ export class ReminderService {
     for (const note of notes) {
       const noteId = Number(note.id || 0);
       if (!noteId) continue;
-      const inactive = !!note.archived || !!note.trashed;
+      const inactive = !!note.trashed;
       if (inactive && !this.inactiveNoteIds.has(noteId)) {
         this.inactiveNoteIds.add(noteId);
         newlyInactive.add(noteId);

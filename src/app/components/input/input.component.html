@@ -872,6 +872,11 @@
     </div>
   </div>
 </ng-template>
+<!-- Fork tech-kev: full-screen image with zoom -->
+@if (openedImage; as opened) {
+  <app-keep-image-viewer [src]="opened.src" [name]="opened.name" (imageMenu)="downloadImage(opened.src, opened.name, $event)"
+    (closed)="openedImage = null"></app-keep-image-viewer>
+}
 <!--* images template -->
 <ng-template #imagesTemplate let-placement="placement">
   <div class="note-images" [class.top]="placement === 'top'" [class.bottom]="placement === 'bottom'">
@@ -883,7 +888,8 @@
               <span class="material-symbols-outlined">close</span>
             </button>
           }
-          <img [src]="image.dataUrl" [alt]="image.name" (contextmenu)="downloadImage(image.dataUrl, image.name, $event)">
+          <img [src]="image.dataUrl" [alt]="image.name" role="button" tabindex="0" [attr.aria-label]="'notes.open_image' | translate"
+            (click)="openImage(image.dataUrl, image.name, $event)" (keydown.enter)="openImage(image.dataUrl, image.name, $event)" (contextmenu)="downloadImage(image.dataUrl, image.name, $event)">
         </figure>
       }
     }

@@ -3292,11 +3292,10 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
     const repeatRule = repeatRuleOverride !== undefined ? repeatRuleOverride : this.selectedReminderRepeatRule()
     this.closeReminderPicker()
-    let saved
     if (existing) {
-      saved = await this.reminderService.update(existing.id, { dueAtUtc: date.toISOString(), status: 'pending', repeatRule })
+      await this.reminderService.update(existing.id, { dueAtUtc: date.toISOString(), status: 'pending', repeatRule })
     } else {
-      saved = await this.reminderService.create({
+      await this.reminderService.create({
         noteId: note.id,
         dueAtUtc: date.toISOString(),
         timezone: tz,
@@ -3307,7 +3306,6 @@ export class NotesComponent implements OnInit, OnDestroy, AfterViewChecked {
         imageUrl: this.firstNoteImageUrl(note) || undefined
       })
     }
-    if (saved) this.reminderService.showArchivedReminderNotice(note)
   }
 
   confirmCustom(note: NoteI, dateInp: HTMLInputElement | null, timeInp: HTMLInputElement) {

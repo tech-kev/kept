@@ -239,6 +239,17 @@ test('search reuses note text across reads and notices every edit', () => {
   assert.deepEqual(search([{ ...edited, noteBody: 'Garden' }], 'kitchen'), []);
 });
 
+test('a search also finds archived notes, after the active ones, but not Trash', () => {
+  const notes = [
+    note(1, { noteTitle: 'Meter reading 2025', archived: true }),
+    note(2, { noteTitle: 'Meter reading' }),
+    note(3, { noteTitle: 'Old meter reading', trashed: true }),
+    note(4, { noteTitle: 'Meter in the cellar', archived: true, binder: 'House' }),
+  ];
+  assert.deepEqual(search(notes, 'meter'), [2, 1, 4]);
+  assert.deepEqual(search(notes, ''), [2]);
+});
+
 test('#id finds that note wherever it is, and other words still narrow it', () => {
   const notes = [
     note(156, { noteTitle: 'Trip plan', archived: true }),

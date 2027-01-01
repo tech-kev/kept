@@ -88,7 +88,7 @@ test('current snapshot storage failures remain visible instead of being swallowe
  await assert.rejects(h.native.publish(h.workspace),/Native storage is full/);
 });
 
-test('device reminders are suppressed in Trash/archive, preserved in storage and rescheduled on restore',async()=>{
+test('device reminders are suppressed in Trash but not in the archive, preserved in storage and rescheduled on restore',async()=>{
  const {createStore}=require('../test-support/workspace-store.cjs');
  for(const platform of ['ios','android']) {
   const h=harness(platform),store=createStore();
@@ -107,7 +107,10 @@ test('device reminders are suppressed in Trash/archive, preserved in storage and
   h.native.plugin.syncReminders=async({reminders})=>{scheduled.clear();for(const reminder of reminders)scheduled.add(reminder.reminderSyncId);return{};};
   h.native.plugin.cancelReminders=async input=>{cancelled.push(input);for(const id of input.reminderSyncIds)scheduled.delete(id);};
   await h.native.syncReminders(reminders);assert.equal(scheduled.size,4);
-  for(const inactive of [{trashed:true,archived:false},{trashed:false,archived:true}]) {
+  // Fork tech-kev: archived notes keep their reminders.
+  await store.commitMutation(h.workspace,'note.upsert','note',{...note,trashed:false,archived:true});
+  await h.native.syncReminders(reminders);assert.equal(scheduled.size,4);assert.equal(cancelled.length,0);
+  for(const inactive of [{trashed:true,archived:false}]) {
    await store.commitMutation(h.workspace,'note.upsert','note',{...note,...inactive});
    // The original reminder list still includes the now-hidden note's reminders.
    await h.native.syncReminders(reminders);

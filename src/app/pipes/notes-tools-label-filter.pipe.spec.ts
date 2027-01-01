@@ -73,9 +73,10 @@ describe('label collection filtering', () => {
       expect(pipe.transform(notes, pageType(page), 'matching', 'current')).toEqual(expected);
     }
     const active = notes.filter(n => !n.archived && !n.trashed);
+    // Fork tech-kev: searches also find archived notes, after the active ones.
     expect(pipe.transform(notes, pageType({}))).toEqual(active.filter(n => !n.binder));
     for (const page of [{}, { binder: 'Work' }, { sharedBinderId: 7 }]) {
-      expect(pipe.transform(notes, pageType(page), 'matching', 'all')).toEqual(active);
+      expect(pipe.transform(notes, pageType(page), 'matching', 'all')).toEqual([...active, archived]);
     }
   });
 
@@ -84,7 +85,7 @@ describe('label collection filtering', () => {
     const unrelated = note(2, { noteTitle: 'Other work' });
     const archived = note(3, { archived: true, noteTitle: 'Project plan' });
     const notes = [labelled, unrelated, archived];
-    expect(pipe.transform(notes, 'home', 'project')).toEqual([labelled]);
+    expect(pipe.transform(notes, 'home', 'project')).toEqual([labelled, archived]);
     expect(pipe.transform(notes, 'home', '!label:archived')).toEqual([labelled]);
     expect(pipe.transform(notes, pageType({ label: 'archived' }), 'project')).toEqual([labelled]);
     expect(pipe.transform(notes, 'archived', 'project')).toEqual([archived]);

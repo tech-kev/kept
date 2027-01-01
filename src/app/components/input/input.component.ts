@@ -245,6 +245,8 @@ export class InputComponent implements OnInit {
   keepReminderAnchor: HTMLElement | null = null
   keepReminderExisting: KeepReminderExisting | null = null
   keepSheet: 'add' | 'more' | null = null
+  // Fork tech-kev: image shown full screen (keep-image-viewer).
+  openedImage: { src: string, name: string } | null = null
   findInNoteOpen = false
   androidBackgroundLocationMessage = ''
   savedPlaces: LocationSavedPlace[] = []
@@ -1266,7 +1268,6 @@ export class InputComponent implements OnInit {
         body
       }).then(result => {
         if (!result) this.showReminderSaveError()
-        else this.reminderService.showArchivedReminderNotice(noteObj)
       }).catch(() => this.showReminderSaveError())
     }
 
@@ -1285,7 +1286,6 @@ export class InputComponent implements OnInit {
         body
       }).then(result => {
         if (!result) this.showReminderSaveError()
-        else this.reminderService.showArchivedReminderNotice(noteObj)
       }).catch(() => this.showReminderSaveError())
     }
   }
@@ -1670,6 +1670,7 @@ export class InputComponent implements OnInit {
     // reminder dialog and "find in note" would otherwise stay open over the list,
     // and a reminder picked afterwards would land on the next new note.
     this.keepSheet = null
+    this.openedImage = null
     this.findInNoteOpen = false
     this.closeKeepReminder()
     this.cancelCboxTextTouch()
@@ -2226,6 +2227,12 @@ export class InputComponent implements OnInit {
     }
   }
 
+  openImage(src: string, name: string | undefined, event: Event) {
+    event.preventDefault()
+    event.stopPropagation()
+    this.openedImage = { src, name: name || '' }
+  }
+
   async downloadImage(src: string, filename: string | undefined, event: Event) {
     if (!this.notesService.canUseNativeDownloads()) return
     event.preventDefault()
@@ -2360,7 +2367,11 @@ export class InputComponent implements OnInit {
       }
     }
     const deleteBtn = target.closest('[data-inline-image-tool="delete"]') as HTMLElement | null
-    if (!deleteBtn) return
+    if (!deleteBtn) {
+      // Fork tech-kev: an image between the text opens full screen, too.
+      if (target instanceof HTMLImageElement && target.closest('.inline-note-image-wrap')) this.openImage(target.currentSrc || target.src, target.alt, event)
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
     const wrap = deleteBtn.closest('.inline-note-image-wrap') as HTMLElement | null
@@ -6654,7 +6665,6 @@ export class InputComponent implements OnInit {
         this.reminderService.update((existing as any).id, { dueAtUtc: date.toISOString(), status: 'pending', repeatRule })
           .then(result => {
             if (!result) this.showReminderSaveError()
-            else this.reminderService.showArchivedReminderNotice(note)
           })
           .catch(() => this.showReminderSaveError())
       } else {
@@ -6668,7 +6678,6 @@ export class InputComponent implements OnInit {
           body: this.noteToEdit.locked ? '' : this.notePlainText(this.noteToEdit.noteBody)
         }).then(result => {
           if (!result) this.showReminderSaveError()
-          else this.reminderService.showArchivedReminderNotice(note)
         })
           .catch(() => this.showReminderSaveError())
       }
@@ -7292,7 +7301,6 @@ export class InputComponent implements OnInit {
       }).then(result => {
         if (result) {
           this.pendingReminderLocation = null
-          this.reminderService.showArchivedReminderNotice(note)
           this.cd.detectChanges()
         } else {
           this.showReminderSaveError()

@@ -434,8 +434,9 @@ export class NativeWorkspaceService {
     const projection = await this.store.nativeProjection(await this.sync.workspace());
     const workspace = projection.workspace;
     if (this.sync.partition !== workspace.partition || this.sync.generation !== workspace.generation) return;
+    // Fork tech-kev: archived notes keep their reminders, only Trash suppresses them.
     // Read all stored notes, not the current overview page (which omits Trash).
-    const inactiveIds = new Set(projection.notes.filter(note => note.trashed || note.archived).map(note => note.id));
+    const inactiveIds = new Set(projection.notes.filter(note => note.trashed).map(note => note.id));
     const suppressed = reminders.filter(reminder => reminder.noteId !== null && inactiveIds.has(reminder.noteId));
     const eligible = reminders.filter(reminder => reminder.noteId === null || !inactiveIds.has(reminder.noteId));
     await this.ensureActive(workspace);

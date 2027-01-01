@@ -1,4 +1,4 @@
-// Fork tech-kev: Mitteilungen archivierter oder gelöschter Notizen werden gesammelt geschlossen,
+// Fork tech-kev: Mitteilungen gelöschter Notizen werden gesammelt geschlossen,
 // statt pro Notiz den Service Worker abzufragen (Abfragesturm in Chrome auf macOS).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -74,10 +74,10 @@ async function settle(service) {
   }
 }
 
-test('5.000 archivierte Notizen fragen die Mitteilungen nur einmal pro Registration ab', async () => {
+test('5.000 gelöschte Notizen fragen die Mitteilungen nur einmal pro Registration ab', async () => {
   const h = harness({ registrations: 2 });
   h.state.notifications = [swNotification({ noteId: 4711 }), swNotification({ noteId: 999999 })];
-  const notes = Array.from({ length: 5000 }, (_, index) => ({ id: index + 1, archived: true }));
+  const notes = Array.from({ length: 5000 }, (_, index) => ({ id: index + 1, trashed: true }));
   notes.push({ id: 4711, trashed: true });
   h.service.updateNoteLifecycle(notes);
   await settle(h.service);
@@ -108,7 +108,7 @@ test('nur passende Mitteilungen werden geschlossen, über noteId und über remin
   const withoutData = swNotification(undefined);
   const all = [byNote, byReminder, otherReminder, otherNote, withoutData];
   h.state.notifications = all;
-  h.service.updateNoteLifecycle([{ id: 5, archived: true }, { id: 6 }]);
+  h.service.updateNoteLifecycle([{ id: 5, trashed: true }, { id: 6 }]);
   assert.equal(displayed10.closed, true);
   assert.equal(h.service.displayedNotifications.has(10), false);
   await settle(h.service);
@@ -162,8 +162,8 @@ test('eine Notiz, die vor der Verarbeitung wieder aktiv wird, behält ihre Mitte
   const first = deferred();
   h.state.getRegistrations = call => (call === 1 ? first.promise : h.regs);
   h.service.markNoteInactive(1);
-  h.service.updateNoteLifecycle([{ id: 2, archived: true }]);
-  h.service.updateNoteLifecycle([{ id: 2, archived: false }]);
+  h.service.updateNoteLifecycle([{ id: 2, trashed: true }]);
+  h.service.updateNoteLifecycle([{ id: 2, trashed: false }]);
   first.resolve(h.regs);
   await settle(h.service);
   assert.equal(closed.closed, true);
@@ -180,4 +180,17 @@ test('ohne Service-Worker-Unterstützung werden nur die eigenen Mitteilungen ges
   await settle(h.service);
   assert.equal(displayed.closed, true);
   assert.equal(h.errors.length, 0);
+});
+
+test('archivierte Notizen behalten Mitteilung und Wecker', async () => {
+  const h = harness();
+  h.service.reminders$.next([{ id: 40, noteId: 4, status: 'pending', dueAtUtc: new Date(Date.now() + 3600e3).toISOString() }]);
+  const shown = swNotification({ noteId: 4 });
+  h.state.notifications = [shown];
+  h.service.updateNoteLifecycle([{ id: 4, archived: true, trashed: false }]);
+  h.service.schedulePendingReminders(h.service.reminders$.value);
+  await settle(h.service);
+  assert.equal(shown.closed, false);
+  assert.equal(h.service.reminderTimers.size, 1);
+  h.service.reminderTimers.forEach(timer => clearTimeout(timer));
 });

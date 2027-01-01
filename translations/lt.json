@@ -810,7 +810,6 @@
     "reminder.pick_time_next": "Pasirinkti laiką →",
     "reminder.previous_month": "Ankstesnis mėnuo",
     "reminder.reminder_permission_was_not_granted": "Leidimas siųsti priminimus nesuteiktas.",
-    "reminder.reminders_are_paused_while_this_note_is_archived": "Kol šis užrašas archyvuotas, priminimai pristabdyti.",
     "reminder.set_reminder": "Nustatyti priminimą",
     "reminder.set_reminder_date": "Nustatyti priminimo datą",
     "reminder.the_reminder_note_no_longer_exists": "Priminimo užrašas nebeegzistuoja.",

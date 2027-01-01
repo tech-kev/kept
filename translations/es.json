@@ -793,7 +793,6 @@
     "reminder.pick_time_next": "Elegir hora →",
     "reminder.previous_month": "Mes anterior",
     "reminder.reminder_permission_was_not_granted": "No se ha concedido el permiso de recordatorios.",
-    "reminder.reminders_are_paused_while_this_note_is_archived": "Los recordatorios están en pausa mientras esta nota esté archivada.",
     "reminder.set_reminder": "Añadir recordatorio",
     "reminder.set_reminder_date": "Elegir fecha del recordatorio",
     "reminder.the_reminder_note_no_longer_exists": "La nota del recordatorio ya no existe.",

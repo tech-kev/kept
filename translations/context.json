@@ -585,6 +585,7 @@
       "src/app/utils/sync-status.ts"
     ],
     "common.trash": [
+      "src/app/components/notes/notes.component.html",
       "src/app/components/sidenav/sidenav.component.html",
       "src/app/components/main/main.component.ts"
     ],
@@ -2260,6 +2261,9 @@
     "notes.another_user": [
       "src/app/components/notes/notes.component.html"
     ],
+    "notes.archived_badge": [
+      "src/app/components/notes/notes.component.html"
+    ],
     "notes.attachments_must_be_100_mib_or_smaller": [
       "src/app/services/notes.service.ts",
       "src/app/components/input/input.component.ts"
@@ -2373,6 +2377,8 @@
       "src/app/components/notes/notes.component.ts"
     ],
     "notes.open_image": [
+      "src/app/components/input/input.component.html",
+      "src/app/components/keep-image-viewer/keep-image-viewer.component.ts",
       "src/app/components/notes/note-preview-images.component.ts"
     ],
     "notes.other": [
@@ -2738,9 +2744,6 @@
       "src/app/components/notes/notes.component.html"
     ],
     "reminder.reminder_permission_was_not_granted": [
-      "src/app/services/reminder.service.ts"
-    ],
-    "reminder.reminders_are_paused_while_this_note_is_archived": [
       "src/app/services/reminder.service.ts"
     ],
     "reminder.set_reminder": [
