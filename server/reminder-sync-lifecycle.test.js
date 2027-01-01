@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { startFixture } = require('../test-support/session-fixture.cjs');
 const { createStore } = require('../test-support/workspace-store.cjs');
 
-for (const lifecycle of ['trashed', 'archived']) {
+// Fork tech-kev: only Trash pauses reminders; archived notes keep theirs (test below).
+for (const lifecycle of ['trashed']) {
   test(`queued reminder edits sync while the linked note is ${lifecycle}`, async () => {
     const fixture = await startFixture();
     let token;
@@ -103,6 +104,31 @@ for (const lifecycle of ['trashed', 'archived']) {
     }
   });
 }
+
+test('reminders of archived notes stay listed, synced and fire on time', async () => {
+  await withFixture(async ({ fixture, request, mutation, send, token }) => {
+    const dueAtUtc = new Date(Date.now() + 86400000).toISOString();
+    const created = await send(token, [
+      mutation('note.upsert', 'archived-note', { noteTitle: 'Read the meter', archived: true, trashed: false }),
+      mutation('reminder.upsert', 'archived-reminder', { noteSyncId: 'archived-note', title: 'Read the meter', dueAtUtc, timezone: 'UTC' }),
+      mutation('reminder.upsert', 'archived-daily', { title: 'Without a note', dueAtUtc: new Date(Date.now() + 2 * 86400000).toISOString(), timezone: 'UTC' })
+    ]);
+    assert.ok(created.every(result => result.ok), JSON.stringify(created));
+    const listed = (await request('/reminders', { token })).find(item => item.syncId === 'archived-reminder');
+    assert.equal(listed?.status, 'pending');
+    assert.equal(listed.title, 'Read the meter');
+    const snapshot = await request('/sync/bootstrap', { token });
+    assert.ok((snapshot.reminders || snapshot.snapshot?.reminders).some(item => item.syncId === 'archived-reminder'));
+
+    const tick = await request('/test/reminders/tick', { token,
+      body: { now: new Date(Date.parse(dueAtUtc) + 1000).toISOString() } });
+    assert.equal(tick.dueCount, 1);
+    assert.equal((await fixture.sql('SELECT status FROM reminders WHERE syncId = ?', ['archived-reminder']))[0].status, 'fired');
+    assert.ok((await fixture.sql('SELECT * FROM reminder_occurrences WHERE reminderSyncId = ?', ['archived-reminder'])).length);
+    assert.equal((await fixture.sql('SELECT archived FROM notes WHERE syncId = ?', ['archived-note']))[0].archived, 1,
+      'the note stays in the archive');
+  });
+});
 
 async function withFixture(run) {
   const fixture = await startFixture();

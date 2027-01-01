@@ -776,7 +776,6 @@
     "reminder.pick_time_next": "時刻を選択 →",
     "reminder.previous_month": "前月",
     "reminder.reminder_permission_was_not_granted": "リマインダーの使用が許可されませんでした。",
-    "reminder.reminders_are_paused_while_this_note_is_archived": "このメモがアーカイブされている間はリマインダーが一時停止します。",
     "reminder.set_reminder": "リマインダーを設定",
     "reminder.set_reminder_date": "通知日時を設定",
     "reminder.the_reminder_note_no_longer_exists": "リマインダーのメモが存在しません。",

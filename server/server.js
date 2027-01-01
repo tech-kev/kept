@@ -1272,6 +1272,14 @@ async function init() {
       value TEXT
     )
   `);
+  // Fork tech-kev: reminders of archived notes used to be left out of sync snapshots.
+  // Send them once, so devices set up since then receive them too.
+  if (!(await getAppSetting('archivedRemindersSent', ''))) {
+    const archived = await all(`SELECT reminders.* FROM reminders JOIN notes ON notes.id = reminders.noteId
+      WHERE notes.archived = 1 AND notes.trashed = 0`);
+    for (const reminder of archived) await recordReminderSyncChange(reminder, 'upsert');
+    await setAppSetting('archivedRemindersSent', '1');
+  }
   await run(`
     CREATE TABLE IF NOT EXISTS ai_action_history (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6559,7 +6567,7 @@ async function applySyncReminderMutation(userId, mutation) {
   const incomingStamp = normalizeLwwStamp(mutation.lww || payload);
   let existing = mutation.protocolVersion === 2 ? await get('SELECT * FROM reminders WHERE syncId = ?', [syncId]) : await get('SELECT * FROM reminders WHERE syncId = ? OR id = ?', [syncId, Number(payload.id || mutation.id || 0)]);
   if (existing && existing.userId !== userId) return { ok: false, status: 403, error: 'Reminder not accessible.', syncId };
-  // Trashed/archived notes suppress notifications, not their owners' queued edits.
+  // Trashed notes suppress notifications, not their owners' queued edits.
   // Keep the access check separate so offline reminder updates can drain on sync.
   if (existing?.noteId && type !== 'reminder.delete' && !(await getAccessibleNote(existing.noteId, userId))) {
     return { ok: false, status: 404, error: 'The linked note is no longer accessible.', syncId };
@@ -6814,7 +6822,7 @@ async function executeSyncMutation(userId, mutation) {
 async function applyWorkspaceReminderOccurrence(userId,mutation) {
   const payload=mutation.payload || {};
   const reminder=await get('SELECT * FROM reminders WHERE syncId = ? AND userId = ?', [mutation.syncId,userId]);
-  // Fork tech-kev: The reminder was deleted, or its note archived, trashed or no longer
+  // Fork tech-kev: The reminder was deleted, or its note trashed or no longer
   // shared, after the device fired it. The occurrence is obsolete, like one of an older
   // schedule below. A refusal without status stayed in the app's queue forever
   // ("Sync failed · 1 waiting", "Reminder is not accessible.").
@@ -6850,7 +6858,7 @@ async function nativeOccurrencesForUser(userId) {
   const rows = await all(`SELECT o.* FROM reminder_occurrences o
     JOIN reminders r ON r.syncId = o.reminderSyncId AND r.userId = o.userId
     LEFT JOIN notes n ON n.id = r.noteId
-    WHERE o.userId = ? AND (r.noteId IS NULL OR (n.id IS NOT NULL AND n.archived = 0 AND n.trashed = 0
+    WHERE o.userId = ? AND (r.noteId IS NULL OR (n.id IS NOT NULL AND n.trashed = 0
       AND (n.ownerUserId = ? OR EXISTS (SELECT 1 FROM note_collaborators c WHERE c.noteId = n.id AND c.userId = ?))))
       AND r.status != 'dismissed'
     ORDER BY o.dueAtUtc DESC LIMIT 2000`, [userId, userId, userId]);
@@ -8227,7 +8235,7 @@ async function reminderNoteMap(reminders) {
   if (!noteIds.length) return new Map();
   const placeholders = noteIds.map(() => '?').join(',');
   const notes = await all(
-    `SELECT n.id, n.ownerUserId, n.noteTitle, n.noteBody, n.checkBoxes, n.isCbox, n.locked, n.archived, n.trashed,
+    `SELECT n.id, n.ownerUserId, n.noteTitle, n.noteBody, n.checkBoxes, n.isCbox, n.locked, n.trashed,
             GROUP_CONCAT(c.userId) AS collaboratorIds
      FROM notes n LEFT JOIN note_collaborators c ON c.noteId = n.id
      WHERE n.id IN (${placeholders}) GROUP BY n.id`,
@@ -8239,7 +8247,7 @@ async function reminderNoteMap(reminders) {
     const noteId = Number(reminder.noteId || 0);
     const userId = Number(reminder.userId || 0);
     const note = notesById.get(noteId);
-    if (!note || !userId || note.archived || note.trashed) continue;
+    if (!note || !userId || note.trashed) continue;
     const collaborators = String(note.collaboratorIds || '').split(',').map(Number);
     if (Number(note.ownerUserId) !== userId && !collaborators.includes(userId)) continue;
     visible.set(`${userId}:${noteId}`, note);
@@ -8476,11 +8484,13 @@ async function enrichReminderResponses(reminders) {
   return reminders.map(reminder => reminderResponse(reminder, notesById));
 }
 
+// Fork tech-kev: reminders stay active while their note is archived, as in Google Keep.
+// Only Trash pauses them (also in visibleReminderWhere and nativeOccurrencesForUser).
 async function reminderIsVisibleToUser(reminder, userId = reminder?.userId) {
   if (!reminder || !userId) return false;
   if (!reminder.noteId) return true;
   const note = await getAccessibleNote(reminder.noteId, Number(userId));
-  return !!note && !note.archived && !note.trashed;
+  return !!note && !note.trashed;
 }
 
 async function enrichReminderResponse(reminder) {
@@ -8491,7 +8501,7 @@ const visibleReminderJoin = 'LEFT JOIN notes reminder_notes ON reminder_notes.id
 const visibleReminderWhere = `(reminders.noteId IS NULL OR EXISTS (
   SELECT 1 FROM notes reminder_access_note
   WHERE reminder_access_note.id = reminders.noteId
-    AND reminder_access_note.archived = 0 AND reminder_access_note.trashed = 0
+    AND reminder_access_note.trashed = 0
     AND (reminder_access_note.ownerUserId = reminders.userId OR EXISTS (
       SELECT 1 FROM note_collaborators reminder_access
       WHERE reminder_access.noteId = reminders.noteId AND reminder_access.userId = reminders.userId

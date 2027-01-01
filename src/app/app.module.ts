@@ -30,6 +30,7 @@ import { KeepLinkStripComponent } from './components/keep-link-strip/keep-link-s
 import { KeepReminderComponent } from './components/keep-reminder/keep-reminder.component'; // Fork tech-kev (SOF-106)
 import { KeepSheetComponent } from './components/keep-sheet/keep-sheet.component'; // Fork tech-kev (SOF-106)
 import { KeepNoteFindComponent } from './components/keep-note-find/keep-note-find.component'; // Fork tech-kev (SOF-106)
+import { KeepImageViewerComponent } from './components/keep-image-viewer/keep-image-viewer.component'; // Fork tech-kev
 import { KeepReminderSettingsComponent } from './components/keep-reminder-settings/keep-reminder-settings.component'; // Fork tech-kev (SOF-106)
 import { KeepMarqueeSelectDirective } from './components/keep-marquee/keep-marquee-select.directive'; // Fork tech-kev (SOF-124)
 import { ManagedNoticeBannerComponent } from './components/managed-notice-banner/managed-notice-banner.component';
@@ -77,6 +78,7 @@ import { UiTextPipe, UiPluralPipe, UiDatePipe } from './i18n/ui-text.pipe';
         KeepReminderComponent, // Fork tech-kev (SOF-106)
         KeepSheetComponent, // Fork tech-kev (SOF-106)
         KeepNoteFindComponent, // Fork tech-kev (SOF-106)
+        KeepImageViewerComponent, // Fork tech-kev
         KeepReminderSettingsComponent, // Fork tech-kev (SOF-106)
         KeepMarqueeSelectDirective, // Fork tech-kev (SOF-124)
         ManagedNoticeBannerComponent,

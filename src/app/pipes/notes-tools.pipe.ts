@@ -54,7 +54,9 @@ export class NotesToolsPipe implements PipeTransform {
     const noteIds = this.getParsedSearch(searchQuery).noteIds
     if (noteIds.length) return this.filterSearch(object.filter(note => note.id != null && noteIds.includes(note.id)), searchQuery)
     const isSearching = !!searchQuery.trim()
-    const activeNotes = object.filter(x => x.trashed === false && x.archived === false)
+    // Fork tech-kev: a search also finds archived notes, listed after the active ones.
+    const listedNotes = object.filter(x => x.trashed === false && x.archived === false)
+    if (isSearching) listedNotes.push(...object.filter(x => x.trashed === false && x.archived === true))
     if (type === 'archived') {
       notes = object.filter(x => x.archived === true && x.trashed === false)
     }
@@ -63,9 +65,7 @@ export class NotesToolsPipe implements PipeTransform {
     }
     else if (type === 'shared') {
       const myId = this.auth.currentUser?.id;
-      notes = object.filter(x => 
-        x.trashed === false && 
-        x.archived === false &&
+      notes = listedNotes.filter(x =>
         ((x.ownerUserId && x.ownerUserId !== myId) || (x.collaborators && x.collaborators.length > 0))
       )
     }
@@ -76,8 +76,9 @@ export class NotesToolsPipe implements PipeTransform {
         if (r.status === 'pending' && r.noteId) reminderByNoteId.set(r.noteId, r)
       }
       notes = []
+      // Fork tech-kev: archived notes keep their reminders, so they are listed here too.
       for (const x of object) {
-        if (x.id != null && reminderByNoteId.has(x.id) && !x.trashed && !x.archived) notes.push(x)
+        if (x.id != null && reminderByNoteId.has(x.id) && !x.trashed) notes.push(x)
       }
       notes.sort((a, b) => {
         const ra = reminderByNoteId.get(a.id!)
@@ -88,22 +89,22 @@ export class NotesToolsPipe implements PipeTransform {
       })
     }
     else if (type === 'attachments') {
-      notes = object.filter(x => this.noteHasAttachment(x) && !x.trashed && !x.archived)
+      notes = listedNotes.filter(x => this.noteHasAttachment(x))
     }
     else if (type === 'home') {
       notes = isSearching && searchScope === 'all'
-        ? activeNotes
-        : activeNotes.filter(x => !(x.binder || '').trim())
+        ? listedNotes
+        : listedNotes.filter(x => !(x.binder || '').trim())
     }
     else if (type.startsWith('shared-binder:')) {
       const id = Number(type.slice('shared-binder:'.length))
-      notes = isSearching && searchScope === 'all' ? activeNotes : activeNotes.filter(note => note.sharedBinder?.id === id)
+      notes = isSearching && searchScope === 'all' ? listedNotes : listedNotes.filter(note => note.sharedBinder?.id === id)
     }
     else if (type.startsWith('binder:')) {
       const binder = type.slice('binder:'.length)
       notes = isSearching && searchScope === 'all'
-        ? activeNotes
-        : activeNotes.filter(note => ((note.sharedBinder && note.sharedBinder.ownerUserId === this.auth.currentUser?.id && note.sharedBinder.name === binder) || ((note.binder || '') === binder && (!note.sharedBinder || this.auth.currentUser?.inheritSharedBinders === false))))
+        ? listedNotes
+        : listedNotes.filter(note => ((note.sharedBinder && note.sharedBinder.ownerUserId === this.auth.currentUser?.id && note.sharedBinder.name === binder) || ((note.binder || '') === binder && (!note.sharedBinder || this.auth.currentUser?.inheritSharedBinders === false))))
     }
     else {
       const labelName = type.slice('label:'.length)

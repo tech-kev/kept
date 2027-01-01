@@ -807,7 +807,6 @@
     "reminder.pick_time_next": "Вибрати час →",
     "reminder.previous_month": "Попередній місяць",
     "reminder.reminder_permission_was_not_granted": "Дозвіл на нагадування не надано.",
-    "reminder.reminders_are_paused_while_this_note_is_archived": "Нагадування призупинено, поки ця нотатка в архіві.",
     "reminder.set_reminder": "Установити нагадування",
     "reminder.set_reminder_date": "Установити дату нагадування",
     "reminder.the_reminder_note_no_longer_exists": "Нотатки нагадування більше не існує.",

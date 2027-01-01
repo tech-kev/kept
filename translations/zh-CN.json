@@ -776,7 +776,6 @@
     "reminder.pick_time_next": "选择时间 →",
     "reminder.previous_month": "上个月",
     "reminder.reminder_permission_was_not_granted": "未授予提醒权限。",
-    "reminder.reminders_are_paused_while_this_note_is_archived": "此笔记已归档，提醒处于暂停状态。",
     "reminder.set_reminder": "设置提醒",
     "reminder.set_reminder_date": "设置提醒日期",
     "reminder.the_reminder_note_no_longer_exists": "该提醒关联的笔记已不存在。",

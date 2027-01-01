@@ -158,9 +158,8 @@
         <div class="note-swipe-background" aria-hidden="true">
           <span class="material-symbols-outlined">archive</span>
         </div>
-        @if (currentPage.label && (note.archived || note.trashed)) {
-          <span class="note-badge"
-          [innerText]="note.archived ? 'archive': (note.trashed ? 'trash' : '') "></span>
+        @if ((note.archived && !currentPage.archive) || (note.trashed && !currentPage.trash)) {
+          <span class="note-badge">{{ (note.trashed ? 'common.trash' : 'notes.archived_badge') | translate }}</span>
         }
           @let noteIsLinkOnly = isLinkOnlyNote(note);
           @let noteHasTitle = hasVisibleNoteTitle(note);
